@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+from explanations import WHY, plain_observation
 from progress import STATES, compare_runs, read_results, state
 
 
@@ -111,6 +112,16 @@ def safe_text(value):
     return escape(text, quote=True)
 
 
+def case_explanation(name, result, baseline):
+    if name not in WHY:
+        return ""
+    current = safe_text(plain_observation(result))
+    earlier = f"<p><strong>Baseline</strong> {safe_text(plain_observation(baseline))}</p>" if baseline else ""
+    return f"""<details class="case-explanation"><summary>Explain this case</summary>
+<h3>Why would I do this?</h3><p>{safe_text(WHY[name])}</p>
+<h3>What happened?</h3>{earlier}<p><strong>This run</strong> {current}</p></details>"""
+
+
 def status_for(result):
     if not result or result.get("assertions") not in ("passed", "FAILED"):
         return "incomplete"
@@ -173,7 +184,7 @@ def progress_section(directory, manifest, compare_to=None):
             records.append({"case": spec["case"], "requirement_state": "inconclusive",
                             "requirement_reason": "The saved case result is malformed."})
     if manifest.get("schema_version") != 2 and not any("requirement_state" in item for item in records):
-        return ""
+        return "", {}
     if compare_to:
         baseline = {"directory": str(Path(compare_to).resolve()), "results": read_results(compare_to),
                     "version": (Path(compare_to) / "maven-version.txt").read_text()
@@ -193,15 +204,19 @@ def progress_section(directory, manifest, compare_to=None):
                    "Different source revisions can explain differences. Version numbers do not prove patch inclusion.")
     changes = " · ".join(f"{safe_text(key.replace('_', ' '))}: {count}" for key, count in comparison["counts"].items()) if has_baseline else "Single run. Select --compare-to SAVED_RUN to measure progress."
     rows = []
+    changed_cases = set()
     for row in comparison["rows"]:
         name = row["case"]
         if not re.fullmatch(r"[a-z0-9-]+", name):
             continue
         target = f'<a class="case-link" href="#case-{name}">{name}</a>' if row["current"] != "not_run" else safe_text(name)
         change = row["change"] if has_baseline else "not compared"
+        if change in ("improved", "regressed"):
+            changed_cases.add(name)
         rows.append(f'<tr><th scope="row">{target}</th><td>{safe_text(row["baseline"]) if has_baseline else "—"}</td>'
                     f'<td class="state-{row["current"]}">{safe_text(row["current"])}</td><td>{safe_text(change)}</td></tr>')
-    return f'''<section class="progress"><h2>Requirement progress</h2><p>{summary}</p>
+    changed_baseline = {item["case"]: item for item in baseline["results"] if item["case"] in changed_cases} if has_baseline else {}
+    html = f'''<section class="progress"><h2>Requirement progress</h2><p>{summary}</p>
 <p class="note">Requirement counts are separate from harness assertions. Not run means no current measurement.</p>
 <p>{description}</p><p><strong>{changes}</strong></p>
 <p class="note">Inconclusive evidence cannot establish a regression or a fix. Changed fixture contracts are incomparable.
@@ -209,6 +224,7 @@ Failure safety and cleanup policy are separate. Undefined policy never counts as
 <div class="table-scroll"><table><thead><tr><th>Case</th><th>Baseline</th><th>Current</th><th>Change</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div><p><a href="comparison.json">Comparison JSON</a> · <a href="run.json">Run provenance</a>
 {' · <a href="baseline.json">Saved baseline evidence</a>' if has_baseline else ''}</p></section>'''
+    return html, changed_baseline
 
 
 def generate_report(directory, compare_to=None):
@@ -220,7 +236,7 @@ def generate_report(directory, compare_to=None):
     if not specs:
         specs = [{"case": path.parent.name} for path in sorted(directory.glob("*/result.json"))]
     selected = {spec.get("case"): spec for spec in specs}
-    roadmap = progress_section(directory, manifest, compare_to) if isinstance(manifest, dict) else ""
+    progress, changed_baseline = progress_section(directory, manifest, compare_to) if isinstance(manifest, dict) else ("", {})
     cards = []
     counts = Counter()
     assertion_count = 0
@@ -283,7 +299,9 @@ def generate_report(directory, compare_to=None):
             meaning = "Failure safety passed. Cleanup and end-attempt policy remains undefined, so this case does not count as met."
         cards.append(f"""<article id="case-{escape(name)}" data-case="{escape(name)}" data-status="{status}">
 <header><h2>{safe_text(name)}</h2><span class="badge {status}">{icon} {label}</span></header>
-<p class="purpose">{safe_text(merged.get('purpose', 'No purpose recorded.'))}</p>{details}
+<p class="purpose">{safe_text(merged.get('purpose', 'No purpose recorded.'))}</p>
+{case_explanation(name, result, changed_baseline.get(name))}
+{details}
 <div class="comparison"><div><h3>Intended requirement</h3><p>{safe_text(merged.get('intended_requirement', 'Not recorded.'))}</p>
 <h3>{diagnostic_title}</h3><p>{safe_text(merged.get('expected_diagnostic', merged.get('expectation', 'Not recorded.')))}</p></div>
 <div><h3>Observed result</h3><p>{safe_text(observation)}</p></div></div>
@@ -344,6 +362,8 @@ article header{{display:flex;align-items:center;justify-content:space-between;ga
 .badge{{display:inline-flex;border-radius:30px;font-size:12px;font-weight:700;padding:6px 11px}}.purpose{{margin:12px 0 18px}}
 dl{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:15px 0;border-block:1px solid var(--line);margin:0 0 18px}}dt{{font-size:12px;color:var(--muted)}}dd{{margin:4px 0 0;font-size:14px;overflow-wrap:anywhere}}
 .comparison{{display:grid;grid-template-columns:1fr 1fr;gap:24px}}.comparison p{{margin:0 0 14px}}details{{border-top:1px solid var(--line);margin-top:10px;padding-top:13px}}summary{{cursor:pointer;font-weight:650;font-size:14px}}ol{{padding-left:26px}}li{{margin:5px 0}}
+.case-explanation{{background:#f3f5f9;border:1px solid var(--line);border-radius:8px;margin:0 0 18px;padding:10px 14px}}
+.case-explanation h3{{margin:12px 0 3px}}.case-explanation p{{margin:0 0 6px;max-width:75ch}}.case-explanation p:last-child{{margin-bottom:0}}
 .reason{{background:#f3f5f9;border-left:3px solid #9aadc5;padding:14px 16px;margin:8px 0 16px}}.reason p{{margin:0 0 7px}}.reason p:last-child{{margin-bottom:0}}.paired ul{{padding-left:20px}}article{{scroll-margin-top:18px}}
 code{{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}}pre{{background:#f3f5f9;padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}}footer{{margin-top:16px;font-size:13px}}[hidden]{{display:none!important}}
 @media(max-width:760px){{.summary{{grid-template-columns:repeat(2,minmax(0,1fr))}}dl{{grid-template-columns:1fr 1fr}}.comparison{{grid-template-columns:1fr;gap:8px}}article{{padding:18px}}}}
@@ -352,7 +372,7 @@ code{{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}}pre{{backgro
 <h1>Maven Aggregator Lab</h1><p>Lifecycle acceptance report. Passing diagnostic assertions can expose known requirement gaps. Expected failures do not mean the feature works.</p></header>
 <main><p><strong>{assertion_count} cases passed their diagnostic assertions.</strong> {completed_count} of {sum(counts.values())} selected cases have complete results.</p>
 <p class="note">{version}<br>Report generated {generated}. Runtime paths are omitted from this HTML.</p>{warning}
-{roadmap}
+{progress}
 <section class="summary" aria-label="Case status counts">{summary}</section>
 <p class="note">Green applies only to the fixture's bounded requirement. Amber identifies a gap or a reproduced failure. Blue records an observation. Red identifies unexpected assertions. Grey means incomplete.</p>
 <div class="toolbar"><button data-filter="all">Show all cases</button><a href="results.json">Raw combined JSON</a><a href="../../coverage.md">Expert coverage map</a></div>

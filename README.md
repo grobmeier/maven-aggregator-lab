@@ -72,6 +72,7 @@ Build failures mark selected cases inconclusive. `--dry-run` prints case command
 ```
 
 Open `acceptance-runs/prototype/report.html` offline.
+Expand **Explain this case** for a practical example and a plain-language summary of the result.
 Runs require new directories. Without a name, the suite generates one. `--output-dir` selects another destination.
 Saved runs remain ignored by Git. `acceptance-runs/latest.json` points to the latest run.
 

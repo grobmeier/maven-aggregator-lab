@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import report
 import suite
+from explanations import WHY
 
 
 class ReportParser(HTMLParser):
@@ -136,6 +137,33 @@ class ReportContractTests(TemporaryFixture):
     def render(self):
         text = report.generate_report(self.results).read_text()
         return text, ReportParser(text)
+
+    def test_every_registered_case_has_a_collapsed_explanation(self):
+        names = [case.name for case in suite.CASES]
+        self.assertEqual(set(WHY), set(names))
+        self.manifest(names)
+        text, _ = self.render()
+        self.assertEqual(text.count('<details class="case-explanation"><summary>Explain this case</summary>'), len(names))
+        self.assertIn("No complete result is available for this case.", text)
+
+    def test_explanations_use_baseline_evidence_for_comparable_changes(self):
+        current = self.record("after-children-direct-cli", requirement_state="met", requirement_contract="same",
+                              observation="Direct collector executions: fixture-root 1, a 0, b 0.")
+        second = self.record("after-children-failure", requirement_state="met", requirement_contract="new",
+                             observation="Child a failed during package as intended, b produced output, and the collector never ran.")
+        self.manifest([current["case"], second["case"]])
+        self.write_json(self.results / "baseline.json", {"results": [
+            {**current, "requirement_state": "not_met",
+             "observation": "Direct collector executions: fixture-root 1, a 1, b 1."},
+            {**second, "requirement_state": "not_met", "requirement_contract": "old",
+             "observation": "Child a failed during package as intended. The collector ran in: a, b, fixture-root."},
+        ]})
+        text, _ = self.render()
+        self.assertEqual(text.count("<strong>Baseline</strong>"), 1)
+        self.assertIn("<strong>Baseline</strong> The direct call succeeded, and the collector ran once at the root and once in each child.", text)
+        self.assertIn("<strong>This run</strong> The direct call succeeded and ran the collector once at the root.", text)
+        self.assertIn("Child b produced its file. The collector never ran.", text)
+        self.assertNotIn("The collector still ran at the root and in both children.", text)
 
     def test_status_labels_and_summary_counts_match_case_json(self):
         records = [

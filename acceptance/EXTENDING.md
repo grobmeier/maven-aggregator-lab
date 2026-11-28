@@ -37,9 +37,10 @@ Argument errors and rejected preflight configuration also return two.
 ## Add an ordinary variant
 
 1. Add one `Case` definition to the relevant module under `cases/`.
-2. Add a focused test for the new requirement or variation.
-3. Regenerate the reference with the command below.
-4. Inspect the case and its dry-run command before executing Maven.
+2. Add a short explanation with a practical example to `explanations.py`.
+3. Add a focused test for the new requirement or variation.
+4. Regenerate the reference with the command below.
+5. Inspect the case and its dry-run command before executing Maven.
 
 For example, add this definition to `cases/ordering.py`:
 
@@ -109,6 +110,7 @@ There is no automatic module or plugin discovery.
 | `contracts.py` | Case and dependency fingerprints, plus reviewed compatibility aliases |
 | `progress.py` | Saved requirement comparisons |
 | `report.py` | Offline report rendering and historical report compatibility |
+| `explanations.py` | Practical examples and plain-language summaries of recorded results |
 | `cli.py` | Discovery commands and saved run orchestration |
 | `suite.py`, `site_render.py` | Compatibility entry points for existing callers |
 
