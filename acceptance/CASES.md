@@ -20,6 +20,7 @@ The smoke set covers sequential, concurrent, and standalone ordering.
 | `single-seq` | Check exactly one start and end in a single-project sequential build. | `ordered` |
 | `single-concurrent` | Change only the builder from single-seq. | `ordered` |
 | `verify-success` | Check normal aggregation after package outputs and verification. | `ordered` |
+| `after-children-package` | Check a Maven 4 @After(CHILDREN) collector bound to package. | `children_ordered` |
 
 ## Failure
 

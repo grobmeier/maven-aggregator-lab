@@ -3,6 +3,7 @@
 
 from fixtures.markers import create_fixture, create_nested, execution, pom, child_pom, PLUGIN
 from fixtures.site import _create_fixture, _pom, SITE_VERSION, JAVADOC_VERSION
+from fixtures import after_children
 from model import Handler
 
 
@@ -13,8 +14,18 @@ def create_site(root, case):
 BUILDERS = {
     "markers": Handler(create_fixture, (create_nested, execution, pom, child_pom), (PLUGIN,)),
     "site": Handler(create_site, (_create_fixture, _pom), (SITE_VERSION, JAVADOC_VERSION)),
+    "after-children": Handler(after_children.create, (pom, child_pom, execution, after_children.prepare),
+                              (PLUGIN, after_children.PLUGIN_INPUTS)),
 }
+
+PREPARERS = {"after-children": after_children.prepare}
 
 
 def build(root, case):
     BUILDERS[case.fixture_kind].function(root, case)
+
+
+def prepare(root, case, maven, common):
+    prepare_case = PREPARERS.get(case.fixture_kind)
+    if prepare_case is not None:
+        prepare_case(root, maven, common)

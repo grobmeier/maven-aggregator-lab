@@ -6,6 +6,7 @@ from pathlib import Path
 import zipfile
 from diagnostics import check
 from evidence import require, read_events, check_zip, check_missing
+from fixtures import after_children
 from model import Handler
 
 
@@ -123,6 +124,7 @@ from fixtures.site import _check as check_site, _require as require_site, SITE_V
 EVALUATORS = {
     "markers": Handler(evaluate_markers, (assess, expected_contributors, check, require, read_events, check_zip, check_missing)),
     "site": Handler(evaluate_site, (check_site, require_site), (SITE_VERSION, JAVADOC_VERSION)),
+    "after-children": Handler(after_children.evaluate, (read_events,)),
 }
 
 
@@ -152,5 +154,10 @@ POLICY_EVIDENCE = {
     "rendered_site": {
         "met": "Check rendered content, both documented classes, one aggregate report, and actual log execution counts.",
         "inconclusive": "Missing pages or failed rendering remain inconclusive. This case does not measure a child-site barrier.",
+    },
+    "children_ordered": {
+        "met": "Check both child outputs and one root probe that saw both outputs.",
+        "not_met": "Check a successful build with a probe that ran in a child or missed child output.",
+        "inconclusive": "A failed build or incomplete output evidence leaves the requirement inconclusive.",
     },
 }

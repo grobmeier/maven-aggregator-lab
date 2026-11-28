@@ -15,7 +15,7 @@ import assessment
 import catalogue
 import contracts
 from fixtures import build, BUILDERS
-from model import Case, Handler
+from model import Case, Execution, Handler
 from planning import build_command
 from progress import compare_runs
 
@@ -83,6 +83,29 @@ class CatalogueTests(unittest.TestCase):
 
     def test_generated_reference_matches_registered_cases(self):
         self.assertEqual(catalogue.reference_markdown(), (LAB / "acceptance/CASES.md").read_text())
+
+    def test_after_children_checks_execution_scope_timing_and_build_success(self):
+        case = next(case for case in catalogue.CASES if case.name == "after-children-package")
+        for root_record, child_record, exit_code, state in (
+            ("a,b\n", None, 0, "met"),
+            ("a,b\n", "\n", 0, "not_met"),
+            ("a\n", None, 0, "not_met"),
+            ("a,b\n", None, 1, "inconclusive"),
+            ("invalid\n", None, 0, "inconclusive"),
+        ):
+            with self.subTest(state=state, root_record=root_record, child_record=child_record, exit_code=exit_code):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    for name in ("a", "b"):
+                        target = root / name / "target"
+                        target.mkdir(parents=True)
+                        (target / "contribution.txt").write_text(name + "\n")
+                    (root / "target").mkdir()
+                    (root / "target/probe.txt").write_text(root_record)
+                    if child_record is not None:
+                        (root / "a/target/probe.txt").write_text(child_record)
+                    result = assessment.evaluate(case, Execution(root, (), exit_code, ""))
+                    self.assertEqual(result.state, state)
 
     def test_sequential_failure_after_output_changes_only_builder(self):
         concurrent = next(case for case in catalogue.CASES if case.name == "failure-after-output")

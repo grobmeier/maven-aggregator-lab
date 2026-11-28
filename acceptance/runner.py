@@ -8,7 +8,7 @@ import subprocess
 from catalogue import case_metadata
 from contracts import requirement_contract, compatible_contracts
 from assessment import evaluate
-from fixtures import build
+from fixtures import build, prepare
 from model import Execution
 from planning import build_command
 from run_support import environment
@@ -18,6 +18,7 @@ from terminal import paint
 def run(case, output, maven, common):
     root = Path(output) / case.name
     build(root, case)
+    prepare(root, case, maven, common)
     command = build_command(case, root, maven, common)
     print("\n" + paint(case.name + ":", "title") + f" {case.purpose}\n$ {shlex.join(command)}", flush=True)
     (root / "command.txt").write_text(shlex.join(command) + "\n")

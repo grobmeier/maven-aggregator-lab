@@ -26,8 +26,8 @@ def requirement_contract(case):
                "command": build_command(case, Path("<case>"), "<maven>", []),
                "fixture": handler_contract(BUILDERS[case.fixture_kind]),
                "assessment": handler_contract(EVALUATORS[case.assessment_kind])}
-    # The marker plugin participates in marker fixtures. Site rendering has separate plugin versions.
-    if case.fixture_kind == "markers":
+    # Both fixtures use the marker plugin to write child contributions.
+    if case.fixture_kind in ("markers", "after-children"):
         plugin = Path(__file__).resolve().parents[1] / "demo-plugin"
         paths = [plugin / "pom.xml", *sorted((plugin / "src").rglob("*"))]
         payload["plugin"] = {str(path.relative_to(plugin)): hashlib.sha256(path.read_bytes()).hexdigest()

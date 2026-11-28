@@ -101,4 +101,15 @@ CASES = [
         comparisons=(('failure-after-output', 'Deliberate post-output failure'),),
         order=10,
     ),
+    Case(
+        'after-children-package',
+        phase='package',
+        expectation='children-aggregation',
+        purpose='Check a Maven 4 @After(CHILDREN) collector bound to package.',
+        requirement_policy='children_ordered',
+        requirement='Run the collector once at the root after both children produce package outputs.',
+        fixture_kind='after-children',
+        assessment_kind='after-children',
+        limitations=('This case covers a lifecycle-bound goal with the concurrent builder.',),
+    ),
 ]

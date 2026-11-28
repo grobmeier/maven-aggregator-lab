@@ -34,7 +34,9 @@ def validate(cases=CASES):
             raise ValueError("Case IDs must contain lowercase letters, digits, or hyphens.")
         if case.threads < 1 or case.contract_version < 1:
             raise ValueError("Worker counts and contract versions must be positive.")
-        if case.requirement_policy not in {"ordered", "observation", "failure_safety", "success_only", "rendered_site"}:
+        if case.requirement_policy not in {
+            "ordered", "observation", "failure_safety", "success_only", "rendered_site", "children_ordered",
+        }:
             raise ValueError("Select a registered requirement policy.")
         if case.fixture_kind not in BUILDERS or case.assessment_kind not in EVALUATORS:
             raise ValueError("Select registered fixture and assessment handlers.")
@@ -97,6 +99,7 @@ def case_metadata(case):
                 "timing-diagnostic": "Check either an ordered successful trace or an exact early-output diagnostic. No barrier claim.",
                 "inherited-copies": "Count exactly three start and finish executions: root, a, and b.",
                 "explicit-copies": "Count exactly two start and finish executions: root and explicitly configured child a.",
+                "children-aggregation": "Check the root probe and look for inherited probes in both children.",
             }[case.expectation]}
 
 validate()

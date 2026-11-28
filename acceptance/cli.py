@@ -69,10 +69,13 @@ def main(lab, run_case, prepare, preflight_command, update):
         return
     if args.command == "show":
         case = next(case for case in CASES if case.name == args.case_id)
+        artifacts = {
+            "site": ["target/site/index.html", "target/site/apidocs/allclasses-index.html"],
+            "after-children": ["target/probe.txt", "a/target/contribution.txt", "b/target/contribution.txt"],
+        }
         metadata = {**case_metadata(case), "comparisons": comparisons_for(case),
                     "evidence": POLICY_EVIDENCE[case.requirement_policy],
-                    "artifacts": (["target/site/index.html", "target/site/apidocs/allclasses-index.html"]
-                                  if case.fixture_kind == "site" else ["target/events.txt", "target/contributions.zip"]),
+                    "artifacts": artifacts.get(case.assessment_kind, ["target/events.txt", "target/contributions.zip"]),
                     "execution": f"./acceptance-suite.sh run --case {case.name} --maven /path/to/mvn"}
         if args.json:
             print(json.dumps(metadata, indent=2))

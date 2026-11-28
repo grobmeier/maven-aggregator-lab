@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Build and assess a Maven 4 collector bound to package with @After(CHILDREN)."""
+
+from pathlib import Path
+import hashlib
+import shutil
+import subprocess
+
+from evidence import read_events
+from fixtures.markers import child_pom, execution, pom
+from model import Assessment
+from run_support import environment
+
+
+PLUGIN = Path(__file__).with_name("after-children-plugin")
+PLUGIN_INPUTS = tuple(
+    (str(path.relative_to(PLUGIN)), hashlib.sha256(path.read_bytes()).hexdigest())
+    for path in (PLUGIN / "pom.xml", *sorted((PLUGIN / "src").rglob("*.java")))
+)
+
+
+def create(root, case):
+    root.mkdir(parents=True, exist_ok=False)
+    (root / "pom.xml").write_text(pom(f"""
+<groupId>maven.aggregator.lab.acceptance</groupId><artifactId>fixture-root</artifactId>
+<version>1.0-SNAPSHOT</version><packaging>pom</packaging>
+<modules><module>a</module><module>b</module></modules>
+<build><plugins><plugin>
+<groupId>maven.aggregator.lab</groupId><artifactId>after-children-maven-plugin</artifactId>
+<version>1.0-SNAPSHOT</version><executions><execution><id>probe</id><phase>{case.phase}</phase>
+<goals><goal>probe</goal></goals></execution></executions>
+</plugin></plugins></build>"""))
+    for name in ("a", "b"):
+        child = root / name
+        child.mkdir()
+        work = execution("contribute", "package", "work", "work")
+        (child / "pom.xml").write_text(child_pom(name, "fixture-root", work))
+
+
+def prepare(root, maven, common):
+    plugin = root / "probe-plugin"
+    shutil.copytree(PLUGIN, plugin, ignore=shutil.ignore_patterns("target", ".DS_Store"))
+    with (root / "probe-build.log").open("w") as log:
+        result = subprocess.run([maven, *common, "install"], cwd=plugin,
+                                env=environment(), stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise ValueError("Maven 4 probe preparation failed. Inspect probe-build.log.")
+
+
+def evaluate(case, run):
+    root = run.root
+    projects = {"root": root, "a": root / "a", "b": root / "b"}
+    probes = {name: directory / "target/probe.txt" for name, directory in projects.items()}
+    records = {name: path.read_text().splitlines() if path.is_file() else [] for name, path in probes.items()}
+    events = tuple(read_events(root))
+    links = [{"path": "probe-build.log", "label": "Maven 4 probe build"}]
+    links += [{"path": str(path.relative_to(root)), "label": f"Probe output ({name})"}
+              for name, path in probes.items() if path.is_file()]
+    contributions = {name: projects[name] / "target/contribution.txt" for name in ("a", "b")}
+    complete = all(
+        path.is_file() and path.read_text() == name + "\n"
+        for name, path in contributions.items()
+    )
+    valid = any(records.values()) and all(
+        line in ("", "a", "b", "a,b") for lines in records.values() for line in lines
+    )
+    if run.exit_code or not complete or not valid:
+        reason = "A successful build, both child outputs, and valid probe records are required."
+        return Assessment("inconclusive", "FAILED", reason, reason, events, {"artifact_links": links})
+    counts = ", ".join(f"{name} {len(lines)}" for name, lines in records.items())
+    seen = ", ".join(line or "(none)" for line in records["root"]) or "(collector did not run)"
+    observation = f"Probe executions: {counts}. Child outputs seen at the root: {seen}."
+    if records == {"root": ["a,b"], "a": [], "b": []}:
+        reason = "The root collector ran once after both package outputs. Neither child ran the inherited probe."
+        return Assessment("met", "passed", observation, reason, events, {"artifact_links": links})
+    return Assessment("not_met", "passed", observation,
+                      "Both children produced output, but the probe did not run once at the root after both outputs.",
+                      events, {"artifact_links": links})
