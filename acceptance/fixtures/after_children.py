@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build and assess a Maven 4 collector bound to package with @After(CHILDREN)."""
 
+from collections import Counter
 from pathlib import Path
 import hashlib
 import re
@@ -23,6 +24,7 @@ CHILD_FAILURE = (
     "1.0-SNAPSHOT:work (contribute) on project a: DEMO_CHILD_FAILURE:a"
 )
 PROBE_EXECUTION = r"^\[INFO\] --- after-children-lab:1\.0-SNAPSHOT:probe \(probe\) @ (\S+) ---$"
+DIRECT_PROBE_EXECUTION = r"^\[INFO\] --- after-children-lab:1\.0-SNAPSHOT:probe \(default-cli\) @ (\S+) ---$"
 
 
 def create(root, case):
@@ -109,3 +111,27 @@ def evaluate_failure(case, run):
 
     observation = "Child a failed during package as intended, b produced output, and the collector never ran."
     return Assessment("met", "passed", observation, observation, events, {"artifact_links": links})
+
+
+def evaluate_direct(case, run):
+    root = run.root
+    projects = {"fixture-root": root, "a": root / "a", "b": root / "b"}
+    probes = {name: directory / "target/probe.txt" for name, directory in projects.items()}
+    records = {name: path.read_text().splitlines() for name, path in probes.items() if path.is_file()}
+    logged = Counter(re.findall(DIRECT_PROBE_EXECUTION, run.log, re.MULTILINE))
+    events = tuple(read_events(root))
+    if (run.exit_code or not logged or logged != {name: len(lines) for name, lines in records.items()}
+            or any(line for lines in records.values() for line in lines) or events
+            or any((directory / "target/contribution.txt").exists() for directory in projects.values())):
+        reason = "Require a successful direct invocation with matching probe logs and files and no package output."
+        return Assessment("inconclusive", "FAILED", reason, reason, events)
+
+    links = [{"path": str(probes[name].relative_to(root)), "label": f"Collector output ({name})"}
+             for name in records]
+    counts = ", ".join(f"{name} {logged[name]}" for name in projects)
+    observation = f"Direct collector executions: {counts}."
+    if logged == {"fixture-root": 1}:
+        return Assessment("met", "passed", observation, "The CLI goal ran once at the root.", events,
+                          {"artifact_links": links})
+    return Assessment("not_met", "passed", observation, "The CLI goal did not run exactly once at the root only.",
+                      events, {"artifact_links": links})

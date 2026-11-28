@@ -36,6 +36,7 @@ class Case:
     comparisons: tuple[tuple[str, str], ...] = ()
     contract_version: int = 1
     limitations: tuple[str, ...] = ("This case measures one bounded fixture, not every Maven invocation.",)
+    cli_goal: str = ""
 
 
 @dataclass(frozen=True)

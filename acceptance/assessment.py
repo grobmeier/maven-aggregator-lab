@@ -127,6 +127,8 @@ EVALUATORS = {
     "after-children": Handler(after_children.evaluate, (read_events,)),
     "after-children-failure": Handler(after_children.evaluate_failure, (read_events,),
                                       (after_children.CHILD_FAILURE, after_children.PROBE_EXECUTION)),
+    "after-children-direct": Handler(after_children.evaluate_direct, (read_events,),
+                                     (after_children.DIRECT_PROBE_EXECUTION,)),
 }
 
 
@@ -166,5 +168,10 @@ POLICY_EVIDENCE = {
         "met": "Check the exact child a failure, the independent child b output, and no collector execution.",
         "not_met": "Check the intended child failure and a recorded collector execution.",
         "inconclusive": "An unrelated build error or missing fixture evidence leaves the requirement inconclusive.",
+    },
+    "children_direct": {
+        "met": "Check one direct CLI execution at the root and no child executions.",
+        "not_met": "Check direct CLI executions that differ from one at the root only.",
+        "inconclusive": "A failed build, inconsistent probe evidence, or package output leaves the result inconclusive.",
     },
 }

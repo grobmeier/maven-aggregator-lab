@@ -1,6 +1,6 @@
 # Maven Aggregator Acceptance Lab
 
-Run 28 aggregation cases and compare saved results.
+Run 29 aggregation cases and compare saved results.
 Requires Bash, Python 3, JDK 17+, and Maven 4.1.x or 4.2.x.
 
 ## Interactive launcher
@@ -36,6 +36,7 @@ Set `DEMO_MAVEN_SETTINGS` for custom settings. Otherwise, the suite uses credent
 
 `--case after-children-package` tests the Maven 4 `@After(type = CHILDREN)` collector with the concurrent builder.
 `--case after-children-failure` checks that the collector stays off after a deliberate child failure.
+`--case after-children-direct-cli` checks which projects run the collector when called directly.
 
 Colors default to automatic. Use `--color always|never|auto`.
 Automatic color respects redirection, `NO_COLOR`, and `TERM=dumb`. JSON, Markdown, and saved logs stay plain.

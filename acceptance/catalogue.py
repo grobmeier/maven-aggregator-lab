@@ -36,7 +36,7 @@ def validate(cases=CASES):
             raise ValueError("Worker counts and contract versions must be positive.")
         if case.requirement_policy not in {
             "ordered", "observation", "failure_safety", "success_only", "rendered_site", "children_ordered",
-            "children_failure",
+            "children_failure", "children_direct",
         }:
             raise ValueError("Select a registered requirement policy.")
         if case.fixture_kind not in BUILDERS or case.assessment_kind not in EVALUATORS:
@@ -102,6 +102,7 @@ def case_metadata(case):
                 "explicit-copies": "Count exactly two start and finish executions: root and explicitly configured child a.",
                 "children-aggregation": "Check the root probe and look for inherited probes in both children.",
                 "children-failure": "Require the deliberate child a package failure and check all projects for collector execution.",
+                "children-direct": "Count direct CLI executions at the root and in both children.",
             }[case.expectation]}
 
 validate()

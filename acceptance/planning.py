@@ -12,4 +12,7 @@ def build_command(case, root, maven, common):
         command += [f"-Ddemo.failureStage={case.failure_stage}"]
     if case.selection:
         command += ["-pl", case.selection]
-    return [*command, case.lifecycle]
+    command.append(case.lifecycle)
+    if case.cli_goal:
+        command.append(case.cli_goal)
+    return command

@@ -132,6 +132,27 @@ class CatalogueTests(unittest.TestCase):
                     result = assessment.evaluate(case, Execution(root, (), exit_code, log))
                     self.assertEqual(result.state, state)
 
+    def test_after_children_direct_checks_cli_execution_counts(self):
+        case = next(case for case in catalogue.CASES if case.name == "after-children-direct-cli")
+        self.assertEqual(build_command(case, Path("fixture"), "mvn", [])[-2:], ["validate", case.cli_goal])
+        for recorded, logged, exit_code, state in (
+            (("fixture-root",), ("fixture-root",), 0, "met"),
+            (("fixture-root", "a", "b"), ("fixture-root", "a", "b"), 0, "not_met"),
+            (("fixture-root",), ("fixture-root", "a"), 0, "inconclusive"),
+            (("fixture-root",), ("fixture-root",), 1, "inconclusive"),
+        ):
+            with self.subTest(recorded=recorded, logged=logged, exit_code=exit_code):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    log = "\n".join(f"[INFO] --- after-children-lab:1.0-SNAPSHOT:probe (default-cli) @ {name} ---"
+                                    for name in logged)
+                    for name in recorded:
+                        target = (root if name == "fixture-root" else root / name) / "target"
+                        target.mkdir(parents=True)
+                        (target / "probe.txt").write_text("\n")
+                    result = assessment.evaluate(case, Execution(root, (), exit_code, log))
+                    self.assertEqual(result.state, state)
+
     def test_sequential_failure_after_output_changes_only_builder(self):
         concurrent = next(case for case in catalogue.CASES if case.name == "failure-after-output")
         sequential = next(case for case in catalogue.CASES if case.name == "seq-failure-after-output")
