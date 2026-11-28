@@ -21,6 +21,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pages
 import report
 import suite
 from explanations import WHY
@@ -290,6 +291,60 @@ class ReportContractTests(TemporaryFixture):
         self.assertNotIn("sensitive-project", text)
         self.assertIn("Apache Maven 4.1.0-SNAPSHOT", text)
         self.assertIn("Java version: 21.0.1", text)
+
+
+class PublishedReportTests(TemporaryFixture):
+    run_url = "https://github.com/grobmeier/maven-aggregator-lab/actions/runs/123/attempts/2"
+
+    def write_run(self, directory, commit, direct_state, direct_observation):
+        records = [{"case": case.name, "assertions": "passed", "purpose": "PRIVATE_MARKER",
+                    "requirement_state": "met", "requirement_contract": "same",
+                    "observation": "PRIVATE_MARKER", "requirement_reason": "PRIVATE_MARKER",
+                    "command": ["mvn", "-Dprivate=PRIVATE_MARKER"]} for case in suite.CASES]
+        for item in records:
+            if item["case"] == "after-children-direct-cli":
+                item.update(requirement_state=direct_state, observation=direct_observation)
+            if item["case"] == "after-children-package":
+                item["observation"] = "Probe executions: root 1, a 0, b 0. Child outputs seen at the root: PRIVATE_MARKER."
+        self.write_json(directory / "results.json", records)
+        self.write_json(directory / "run.json", {"maven_source": {"commit": commit, "checkout": "PRIVATE_MARKER"}})
+        (directory / "build.log").write_text("PRIVATE_MARKER")
+
+    def test_public_report_has_comparison_explanations_and_no_raw_evidence(self):
+        candidate, baseline, output = (self.root / name for name in ("candidate", "baseline", "public"))
+        self.write_run(candidate, "1" * 40, "met", "Direct collector executions: fixture-root 1, a 0, b 0.")
+        self.write_run(baseline, "2" * 40, "not_met", "Direct collector executions: fixture-root 1, a 1, b 1.")
+        saved_results = (candidate / "results.json").read_bytes()
+        html = pages.generate_page(candidate, output, self.run_url, baseline).read_text()
+        parsed = ReportParser(html)
+
+        self.assertEqual(set(parsed.cards), {case.name for case in suite.CASES})
+        self.assertEqual(html.count("<summary>Explain this case</summary>"), len(suite.CASES))
+        self.assertIn(self.run_url, parsed.links)
+        self.assertIn("1" * 40, html)
+        self.assertIn("2" * 40, html)
+        self.assertIn("improved: 1", html)
+        self.assertIn("once at the root and once in each child", html)
+        self.assertIn("The direct call succeeded and ran the collector once at the root.", html)
+        self.assertNotIn("PRIVATE_MARKER", html)
+        self.assertNotIn("Inspect events and command", html)
+        self.assertTrue(all(link.startswith(("#case-", "https://github.com/")) for link in parsed.links))
+        self.assertEqual([path.name for path in output.iterdir()], ["index.html"])
+        self.assertEqual((candidate / "results.json").read_bytes(), saved_results)
+        self.assertFalse((candidate / "comparison.json").exists())
+
+    def test_a_single_run_can_publish_but_an_incomplete_run_cannot(self):
+        candidate = self.root / "candidate"
+        self.write_run(candidate, "1" * 40, "met", "Direct collector executions: fixture-root 1, a 0, b 0.")
+        html = pages.generate_page(candidate, self.root / "public", self.run_url).read_text()
+        self.assertIn("This run has no baseline.", html)
+        self.assertNotIn("Baseline Maven commit", html)
+
+        self.write_json(candidate / "results.json", [])
+        incomplete = self.root / "incomplete"
+        with self.assertRaisesRegex(ValueError, "complete run"):
+            pages.generate_page(candidate, incomplete, self.run_url)
+        self.assertFalse(incomplete.exists())
 
 
 class FailedRunReportTests(TemporaryFixture):

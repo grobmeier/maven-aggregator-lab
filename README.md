@@ -88,6 +88,10 @@ In **Actions → Run Aggregator Lab**, click **Run workflow**. You need write ac
 Choose a Maven revision from `grobmeier/maven`. Add a baseline revision to compare all cases.
 Download **Aggregator Lab reports** from the run and open `acceptance-runs/candidate/report.html`.
 
+For a public report, set **Settings → Pages → Source** to **GitHub Actions** once.
+Select **Publish report to GitHub Pages** when you start a run. A successful run replaces the public report.
+The run summary links to the page. Download logs and raw evidence from the Actions artifact.
+
 ## Reference
 
 - [Cases](acceptance/CASES.md)

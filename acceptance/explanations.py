@@ -135,11 +135,12 @@ SUCCESS = {
 }
 
 
-def plain_observation(result):
+def plain_observation(result, *, fallback=None):
     """Explain recognised evidence and retain the recorded wording for other outcomes."""
     observation = result.get("observation") or "No complete result is available for this case."
+    unrecognized = observation if fallback is None else fallback
     if result.get("assertions") != "passed":
-        return observation
+        return unrecognized
     name = result.get("case")
     if observation.startswith(("REQUIREMENT MET IN FIXTURE: one start", "OBSERVED SUCCESS: this execution order")):
         if name in SUCCESS:
@@ -178,7 +179,10 @@ def plain_observation(result):
     match = re.fullmatch(r"Probe executions: root (\d+), a (\d+), b (\d+)\. Child outputs seen at the root: (.*)\.", observation)
     if match:
         root, a, b, outputs = match.groups()
-        seen = {"a,b": "both child files", "(none)": "neither child file"}.get(outputs, outputs)
+        seen = {"a,b": "both child files", "(none)": "neither child file"}.get(outputs)
+        if seen is None and fallback is not None:
+            return fallback
+        seen = seen or outputs
         if (root, a, b) == ("1", "0", "0"):
             return f"The collector ran once at the root and did not run in the children. It saw {seen}."
         if (root, a, b) == ("1", "1", "1"):
@@ -188,4 +192,4 @@ def plain_observation(result):
         return "The direct call succeeded and ran the collector once at the root."
     if match and match.groups() == ("1", "1", "1"):
         return "The direct call succeeded, and the collector ran once at the root and once in each child."
-    return observation
+    return unrecognized

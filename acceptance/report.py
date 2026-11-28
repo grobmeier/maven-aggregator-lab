@@ -112,11 +112,11 @@ def safe_text(value):
     return escape(text, quote=True)
 
 
-def case_explanation(name, result, baseline):
+def case_explanation(name, result, baseline, *, fallback=None):
     if name not in WHY:
         return ""
-    current = safe_text(plain_observation(result))
-    earlier = f"<p><strong>Baseline</strong> {safe_text(plain_observation(baseline))}</p>" if baseline else ""
+    current = safe_text(plain_observation(result, fallback=fallback))
+    earlier = f"<p><strong>Baseline</strong> {safe_text(plain_observation(baseline, fallback=fallback))}</p>" if baseline else ""
     return f"""<details class="case-explanation"><summary>Explain this case</summary>
 <h3>Why would I do this?</h3><p>{safe_text(WHY[name])}</p>
 <h3>What happened?</h3>{earlier}<p><strong>This run</strong> {current}</p></details>"""
@@ -198,33 +198,45 @@ def progress_section(directory, manifest, compare_to=None):
     comparison["requirement_counts"] = {key: counts[key] for key in STATES}
     comparison["has_baseline"] = has_baseline
     (directory / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
-    summary = "".join(f'<span class="requirement-stat state-{key}"><b>{counts[key]}</b> {key.replace("_", " ")}</span>' for key in STATES)
     version = (baseline.get("version") or "Not recorded").splitlines()[0] if has_baseline else "No baseline selected"
     description = ("Baseline: " + safe_text(version) + ". Compare only matching fixture contracts. "
                    "Different source revisions can explain differences. Version numbers do not prove patch inclusion.")
-    changes = " · ".join(f"{safe_text(key.replace('_', ' '))}: {count}" for key, count in comparison["counts"].items()) if has_baseline else "Single run. Select --compare-to SAVED_RUN to measure progress."
+    evidence = '<p><a href="comparison.json">Comparison JSON</a> · <a href="run.json">Run provenance</a>'
+    if has_baseline:
+        evidence += ' · <a href="baseline.json">Saved baseline evidence</a>'
+    changed_cases = {row["case"] for row in comparison["rows"] if row["change"] in ("improved", "regressed")}
+    changed_baseline = {item["case"]: item for item in baseline["results"] if item["case"] in changed_cases} if has_baseline else {}
+    html = render_progress(comparison, description, "Single run. Select --compare-to SAVED_RUN to measure progress.",
+                           evidence=evidence + "</p>")
+    return html, changed_baseline
+
+
+def render_progress(comparison, description, single_run, *, evidence=""):
+    counts = comparison["requirement_counts"]
+    has_baseline = comparison["has_baseline"]
+    summary = "".join(f'<span class="requirement-stat state-{key}"><b>{counts[key]}</b> {key.replace("_", " ")}</span>' for key in STATES)
+    changes = " · ".join(f"{safe_text(key.replace('_', ' '))}: {count}" for key, count in comparison["counts"].items()) if has_baseline else single_run
     rows = []
-    changed_cases = set()
     for row in comparison["rows"]:
         name = row["case"]
         if not re.fullmatch(r"[a-z0-9-]+", name):
             continue
         target = f'<a class="case-link" href="#case-{name}">{name}</a>' if row["current"] != "not_run" else safe_text(name)
         change = row["change"] if has_baseline else "not compared"
-        if change in ("improved", "regressed"):
-            changed_cases.add(name)
         rows.append(f'<tr><th scope="row">{target}</th><td>{safe_text(row["baseline"]) if has_baseline else "—"}</td>'
                     f'<td class="state-{row["current"]}">{safe_text(row["current"])}</td><td>{safe_text(change)}</td></tr>')
-    changed_baseline = {item["case"]: item for item in baseline["results"] if item["case"] in changed_cases} if has_baseline else {}
-    html = f'''<section class="progress"><h2>Requirement progress</h2><p>{summary}</p>
+    return f'''<section class="progress"><h2>Requirement progress</h2><p>{summary}</p>
 <p class="note">Requirement counts are separate from harness assertions. Not run means no current measurement.</p>
 <p>{description}</p><p><strong>{changes}</strong></p>
 <p class="note">Inconclusive evidence cannot establish a regression or a fix. Changed fixture contracts are incomparable.
 Failure safety and cleanup policy are separate. Undefined policy never counts as met.</p>
 <div class="table-scroll"><table><thead><tr><th>Case</th><th>Baseline</th><th>Current</th><th>Change</th></tr></thead>
-<tbody>{"".join(rows)}</tbody></table></div><p><a href="comparison.json">Comparison JSON</a> · <a href="run.json">Run provenance</a>
-{' · <a href="baseline.json">Saved baseline evidence</a>' if has_baseline else ''}</p></section>'''
-    return html, changed_baseline
+<tbody>{"".join(rows)}</tbody></table></div>{evidence}</section>'''
+
+
+def render_status_counts(counts):
+    return "".join(f'<button data-filter="{key}" class="stat {key}"><strong>{counts[key]}</strong><span>{icon} {label}</span></button>'
+                   for key, (icon, label) in STATUSES.items())
 
 
 def generate_report(directory, compare_to=None):
@@ -331,15 +343,28 @@ def generate_report(directory, compare_to=None):
             if (directory / relative).is_file():
                 version += f' · <a href="{relative}">{label}</a>'
         version += "<br>The distribution build skips Maven core tests. Case results describe only the selected lab fixtures."
-    summary = "".join(f'<button data-filter="{key}" class="stat {key}"><strong>{counts[key]}</strong><span>{icon} {label}</span></button>'
-                      for key, (icon, label) in STATUSES.items())
+    summary = render_status_counts(counts)
     warning = ""
     if manifest_missing:
         warning = '<p class="warning">The case manifest is missing. Expected coverage is unknown. Available results alone do not establish completeness.</p>'
     if not specs:
         warning += '<p class="warning">No case results are available. Run the acceptance suite to produce observations.</p>'
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+    content = f"""<main><p><strong>{assertion_count} cases passed their diagnostic assertions.</strong> {completed_count} of {sum(counts.values())} selected cases have complete results.</p>
+<p class="note">{version}<br>Report generated {generated}. Runtime paths are omitted from this HTML.</p>{warning}
+{progress}
+<section class="summary" aria-label="Case status counts">{summary}</section>
+<p class="note">Green applies only to the fixture's bounded requirement. Amber identifies a gap or a reproduced failure. Blue records an observation. Red identifies unexpected assertions. Grey means incomplete.</p>
+<div class="toolbar"><button data-filter="all">Show all cases</button><a href="results.json">Raw combined JSON</a><a href="../../coverage.md">Expert coverage map</a></div>
+<section aria-label="Case results">{''.join(cards)}</section>
+<p class="note">This local report does not establish a complete runtime fix. Raw JSON and logs retain local execution details.</p></main>"""
+    output = directory / "report.html"
+    output.write_text(report_document(content, "Local investigation · issue #47"))
+    return output
+
+
+def report_document(content, edition):
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Maven Aggregator Lab — acceptance report</title>
 <style>
 :root{{color-scheme:light;--ink:#17243b;--muted:#536176;--line:#dce3ed;--paper:#fff;--bg:#f3f5f9}}
@@ -368,22 +393,12 @@ dl{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:
 code{{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}}pre{{background:#f3f5f9;padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}}footer{{margin-top:16px;font-size:13px}}[hidden]{{display:none!important}}
 @media(max-width:760px){{.summary{{grid-template-columns:repeat(2,minmax(0,1fr))}}dl{{grid-template-columns:1fr 1fr}}.comparison{{grid-template-columns:1fr;gap:8px}}article{{padding:18px}}}}
 @media print{{body{{background:white}}.masthead{{background:white;color:var(--ink);padding:15px}}.masthead p,.eyebrow{{color:var(--ink)}}button{{cursor:default}}article{{break-inside:avoid;box-shadow:none}}.toolbar{{display:none}}}}
-</style></head><body><header class="masthead"><div class="eyebrow">Local investigation · issue #47</div>
+</style></head><body><header class="masthead"><div class="eyebrow">{edition}</div>
 <h1>Maven Aggregator Lab</h1><p>Lifecycle acceptance report. Passing diagnostic assertions can expose known requirement gaps. Expected failures do not mean the feature works.</p></header>
-<main><p><strong>{assertion_count} cases passed their diagnostic assertions.</strong> {completed_count} of {sum(counts.values())} selected cases have complete results.</p>
-<p class="note">{version}<br>Report generated {generated}. Runtime paths are omitted from this HTML.</p>{warning}
-{progress}
-<section class="summary" aria-label="Case status counts">{summary}</section>
-<p class="note">Green applies only to the fixture's bounded requirement. Amber identifies a gap or a reproduced failure. Blue records an observation. Red identifies unexpected assertions. Grey means incomplete.</p>
-<div class="toolbar"><button data-filter="all">Show all cases</button><a href="results.json">Raw combined JSON</a><a href="../../coverage.md">Expert coverage map</a></div>
-<section aria-label="Case results">{''.join(cards)}</section>
-<p class="note">This local report does not establish a complete runtime fix. Raw JSON and logs retain local execution details.</p></main>
+{content}
 <script>document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{{const selected=button.dataset.filter;document.querySelectorAll('article[data-status]').forEach(card=>{{card.hidden=selected!=='all'&&card.dataset.status!==selected;}});}}));</script>
 <script>document.querySelectorAll('a.case-link').forEach(link=>link.addEventListener('click',()=>{{document.querySelectorAll('article[data-status]').forEach(card=>{{card.hidden=false;}});}}));</script>
 </body></html>"""
-    output = directory / "report.html"
-    output.write_text(html)
-    return output
 
 
 def main():
