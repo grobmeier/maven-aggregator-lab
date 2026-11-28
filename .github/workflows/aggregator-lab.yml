@@ -1,0 +1,109 @@
+name: Run Aggregator Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      maven_ref:
+        description: Maven branch, tag, or commit in grobmeier/maven
+        required: true
+        type: string
+        default: prototype/reactor-aggregation-team
+      baseline_ref:
+        description: Optional baseline branch, tag, or commit in grobmeier/maven
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the lab
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out Maven
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grobmeier/maven
+          ref: ${{ inputs.maven_ref }}
+          path: maven-candidate
+          persist-credentials: false
+
+      - name: Check out baseline Maven
+        if: inputs.baseline_ref != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grobmeier/maven
+          ref: ${{ inputs.baseline_ref }}
+          path: maven-baseline
+          persist-credentials: false
+
+      - name: Select the runner's JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Run baseline
+        if: inputs.baseline_ref != ''
+        run: |
+          ./acceptance-suite.sh run --maven-source maven-baseline --set all --run-name baseline
+
+      - name: Run candidate
+        shell: bash
+        run: |
+          comparison=()
+          if [[ -f acceptance-runs/baseline/results.json ]]; then
+            comparison=(--compare-to acceptance-runs/baseline)
+          fi
+          ./acceptance-suite.sh run --maven-source maven-candidate --set all --run-name candidate "${comparison[@]}"
+
+      - name: Summarize results
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          root = Path("acceptance-runs")
+          print("## Maven Aggregator Lab")
+          for label in ("baseline", "candidate"):
+              run = root / label / "run.json"
+              if run.is_file():
+                  commit = json.loads(run.read_text())["maven_source"]["commit"]
+                  print(f"- {label.capitalize()} Maven commit: `{commit}`")
+
+          comparison = root / "candidate/comparison.json"
+          if not comparison.is_file():
+              print("\nNo candidate report. Check the failed step in the job log.")
+          else:
+              result = json.loads(comparison.read_text())
+              print("\n### Candidate requirements")
+              for state, count in result["requirement_counts"].items():
+                  print(f"- {state.replace('_', ' ').capitalize()}: {count}")
+              if result["has_baseline"]:
+                  print("\n### Baseline comparison")
+                  for change, count in result["counts"].items():
+                      print(f"- {change.replace('_', ' ').capitalize()}: {count}")
+                  for row in result["rows"]:
+                      if row["change"] in ("improved", "regressed"):
+                          print(f"- `{row['case']}` {row['change']}: {row['baseline']} → {row['current']}")
+          if any(root.glob("*/report.html")):
+              print("\nDownload the Aggregator Lab reports artifact. Open the report in the candidate or baseline folder under acceptance-runs.")
+          PY
+
+      - name: Upload reports and evidence
+        if: ${{ !cancelled() && hashFiles('acceptance-runs/*/report.html') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Aggregator Lab reports
+          path: |
+            coverage.md
+            acceptance-runs/candidate/
+            acceptance-runs/baseline/
+            !acceptance-runs/*/maven-build/source/**
+            !acceptance-runs/*/maven-build/distribution/**
+            !acceptance-runs/*/tooling/**

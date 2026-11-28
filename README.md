@@ -82,6 +82,12 @@ Passing harness checks can report unmet requirements. Unrun cases imply no resul
 Different source revisions can explain comparison differences. Lab results cover selected fixtures, not complete Maven correctness.
 Existing flag-only commands and saved results remain supported.
 
+## Run on GitHub
+
+In **Actions → Run Aggregator Lab**, click **Run workflow**. You need write access to the lab.
+Choose a Maven revision from `grobmeier/maven`. Add a baseline revision to compare all cases.
+Download **Aggregator Lab reports** from the run and open `acceptance-runs/candidate/report.html`.
+
 ## Reference
 
 - [Cases](acceptance/CASES.md)
