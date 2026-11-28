@@ -14,7 +14,7 @@ from unittest import mock
 import assessment
 import catalogue
 import contracts
-from fixtures import build, BUILDERS
+from fixtures import after_children, build, BUILDERS
 from model import Case, Execution, Handler
 from planning import build_command
 from progress import compare_runs
@@ -105,6 +105,31 @@ class CatalogueTests(unittest.TestCase):
                     if child_record is not None:
                         (root / "a/target/probe.txt").write_text(child_record)
                     result = assessment.evaluate(case, Execution(root, (), exit_code, ""))
+                    self.assertEqual(result.state, state)
+
+    def test_after_children_failure_requires_intended_failure_and_no_probe(self):
+        case = next(case for case in catalogue.CASES if case.name == "after-children-failure")
+        deliberate = after_children.CHILD_FAILURE
+        unrelated = "[ERROR] Failed to execute goal example:broken:1:goal on project a: build setup failed"
+        probe = "[INFO] --- after-children-lab:1.0-SNAPSHOT:probe (probe) @ fixture-root ---"
+        for log, has_probe_file, exit_code, state in (
+            (deliberate, False, 1, "met"),
+            (deliberate, True, 1, "not_met"),
+            (probe + "\n" + deliberate, False, 1, "not_met"),
+            (unrelated, False, 1, "inconclusive"),
+            (deliberate + "\n" + unrelated, False, 1, "inconclusive"),
+            (deliberate, False, 0, "inconclusive"),
+        ):
+            with self.subTest(log=log, has_probe_file=has_probe_file, exit_code=exit_code):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    (root / "target").mkdir()
+                    (root / "target/events.txt").write_text("work:b\nchild-failure:a\n")
+                    (root / "b/target").mkdir(parents=True)
+                    (root / "b/target/contribution.txt").write_text("b\n")
+                    if has_probe_file:
+                        (root / "b/target/probe.txt").write_text("\n")
+                    result = assessment.evaluate(case, Execution(root, (), exit_code, log))
                     self.assertEqual(result.state, state)
 
     def test_sequential_failure_after_output_changes_only_builder(self):

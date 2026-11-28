@@ -3,6 +3,7 @@
 
 from pathlib import Path
 import hashlib
+import re
 import shutil
 import subprocess
 
@@ -17,6 +18,11 @@ PLUGIN_INPUTS = tuple(
     (str(path.relative_to(PLUGIN)), hashlib.sha256(path.read_bytes()).hexdigest())
     for path in (PLUGIN / "pom.xml", *sorted((PLUGIN / "src").rglob("*.java")))
 )
+CHILD_FAILURE = (
+    "[ERROR] Failed to execute goal maven.aggregator.lab:aggregator-lab-maven-plugin:"
+    "1.0-SNAPSHOT:work (contribute) on project a: DEMO_CHILD_FAILURE:a"
+)
+PROBE_EXECUTION = r"^\[INFO\] --- after-children-lab:1\.0-SNAPSHOT:probe \(probe\) @ (\S+) ---$"
 
 
 def create(root, case):
@@ -76,3 +82,30 @@ def evaluate(case, run):
     return Assessment("not_met", "passed", observation,
                       "Both children produced output, but the probe did not run once at the root after both outputs.",
                       events, {"artifact_links": links})
+
+
+def evaluate_failure(case, run):
+    root = run.root
+    events = tuple(read_events(root))
+    errors = [line for line in run.log.splitlines() if line.startswith("[ERROR] Failed to execute goal ")]
+    sibling = root / "b/target/contribution.txt"
+    if (not run.exit_code or errors != [CHILD_FAILURE]
+            or sorted(events) != ["child-failure:a", "work:b"]
+            or (root / "a/target/contribution.txt").exists()
+            or not sibling.is_file() or sibling.read_text() != "b\n"):
+        reason = "The evidence does not establish the deliberate package failure in child a and a completed contribution from b."
+        return Assessment("inconclusive", "FAILED", reason, reason, events)
+
+    probes = {"fixture-root": root / "target/probe.txt",
+              "a": root / "a/target/probe.txt", "b": root / "b/target/probe.txt"}
+    observed = set(re.findall(PROBE_EXECUTION, run.log, re.MULTILINE))
+    observed.update(name for name, path in probes.items() if path.exists())
+    links = [{"path": str(path.relative_to(root)), "label": f"Collector output ({name})"}
+             for name, path in probes.items() if path.is_file()]
+    links.append({"path": str(sibling.relative_to(root)), "label": "Child b contribution"})
+    if observed:
+        observation = "Child a failed during package as intended. The collector ran in: " + ", ".join(sorted(observed)) + "."
+        return Assessment("not_met", "passed", observation, observation, events, {"artifact_links": links})
+
+    observation = "Child a failed during package as intended, b produced output, and the collector never ran."
+    return Assessment("met", "passed", observation, observation, events, {"artifact_links": links})

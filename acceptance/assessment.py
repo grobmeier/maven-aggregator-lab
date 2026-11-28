@@ -125,6 +125,8 @@ EVALUATORS = {
     "markers": Handler(evaluate_markers, (assess, expected_contributors, check, require, read_events, check_zip, check_missing)),
     "site": Handler(evaluate_site, (check_site, require_site), (SITE_VERSION, JAVADOC_VERSION)),
     "after-children": Handler(after_children.evaluate, (read_events,)),
+    "after-children-failure": Handler(after_children.evaluate_failure, (read_events,),
+                                      (after_children.CHILD_FAILURE, after_children.PROBE_EXECUTION)),
 }
 
 
@@ -159,5 +161,10 @@ POLICY_EVIDENCE = {
         "met": "Check both child outputs and one root probe that saw both outputs.",
         "not_met": "Check a successful build with a probe that ran in a child or missed child output.",
         "inconclusive": "A failed build or incomplete output evidence leaves the requirement inconclusive.",
+    },
+    "children_failure": {
+        "met": "Check the exact child a failure, the independent child b output, and no collector execution.",
+        "not_met": "Check the intended child failure and a recorded collector execution.",
+        "inconclusive": "An unrelated build error or missing fixture evidence leaves the requirement inconclusive.",
     },
 }

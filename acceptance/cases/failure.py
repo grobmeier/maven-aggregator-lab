@@ -51,4 +51,18 @@ CASES = [
         failure_stage='after-output',
         comparisons=(('failure-after-output', 'Builder only'),),
     ),
+    Case(
+        'after-children-failure',
+        phase='package',
+        failure='--fail-at-end',
+        expectation='children-failure',
+        purpose='Fail child a during package and check that the @After(CHILDREN) collector never runs.',
+        group='failure',
+        requirement_policy='children_failure',
+        requirement='Report the deliberate child failure and do not invoke the collector at the root or in either child.',
+        fixture_kind='after-children',
+        assessment_kind='after-children-failure',
+        comparisons=(('after-children-package', 'Deliberate child failure only'),),
+        order=1001,
+    ),
 ]

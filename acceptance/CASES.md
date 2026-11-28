@@ -30,6 +30,7 @@ The smoke set covers sequential, concurrent, and standalone ordering.
 | `failure-end` | Change only the failure policy from failure-fast. Check independent contributor b. | `failure_safety` |
 | `failure-after-output` | Fail verification after contributions exist. Check whether after:all still creates a ZIP. | `success_only` |
 | `seq-failure-after-output` | Fail verification after output with the sequential builder. Require no successful aggregate. | `success_only` |
+| `after-children-failure` | Fail child a during package and check that the @After(CHILDREN) collector never runs. | `children_failure` |
 
 ## Selection
 

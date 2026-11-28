@@ -72,6 +72,7 @@ def main(lab, run_case, prepare, preflight_command, update):
         artifacts = {
             "site": ["target/site/index.html", "target/site/apidocs/allclasses-index.html"],
             "after-children": ["target/probe.txt", "a/target/contribution.txt", "b/target/contribution.txt"],
+            "after-children-failure": ["build.log", "target/events.txt", "b/target/contribution.txt"],
         }
         metadata = {**case_metadata(case), "comparisons": comparisons_for(case),
                     "evidence": POLICY_EVIDENCE[case.requirement_policy],
