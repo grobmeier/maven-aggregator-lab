@@ -19,8 +19,7 @@ The menus obtain case IDs and groups from the registry.
 ./acceptance-suite.sh report --run-name step-1
 ```
 
-Groups are `ordering`, `failure`, `selection`, `inheritance`, and `site`.
-Sets are `all`, `smoke`, and each group name. The smoke set contains three ordering cases.
+The generated case reference lists the groups and named sets. Each group name also selects a set. The smoke set contains three ordering cases.
 Additional set names come from the `sets` fields in registered case definitions.
 Repeated `--case` and `--set` options combine their selections. `--group` then filters that combined selection.
 Without case or set options, the runner selects all cases before applying group filters.
@@ -86,7 +85,7 @@ An ordinary variant uses the existing marker fixture and assessment. A different
 `Execution` contains the command, exit code, log text, and fixture directory.
 An evaluator returns `Assessment`, including the requirement state, harness result, reason, events, and optional evidence details.
 It reads evidence without starting Maven or rewriting saved results. Unknown or incomplete evidence must return an inconclusive assessment.
-The shared runner owns process execution and result serialization for marker and real-site cases.
+The shared runner owns process execution and result serialization for all cases.
 
 Each handler declares its helper dependencies and relevant constants. Include every local helper and external version that affects its meaning.
 For file-based dependencies, include their content hashes among the declared constants.

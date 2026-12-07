@@ -121,7 +121,15 @@ def evaluate_markers(case, execution):
 # New assessment families require explicit registration, never case-ID branches.
 from fixtures.site import evaluate as evaluate_site
 from fixtures.site import _check as check_site, _require as require_site, SITE_VERSION, JAVADOC_VERSION
+from fixtures import migration
+
 EVALUATORS = {
+    "migration-reactor": Handler(migration.evaluate_reactor, (migration.read_probes, migration.incomplete),
+                                 (migration.PROBE_HEADER, migration.CHILD_FAILURE)),
+    "migration-reporting": Handler(migration.evaluate_reporting, (migration.read_probes, migration.incomplete),
+                                    (migration.PROBE_HEADER,)),
+    "migration-single": Handler(migration.evaluate_fork, (migration.read_probes, migration.incomplete),
+                                 (migration.PROBE_HEADER,)),
     "markers": Handler(evaluate_markers, (assess, expected_contributors, check, require, read_events, check_zip, check_missing)),
     "site": Handler(evaluate_site, (check_site, require_site), (SITE_VERSION, JAVADOC_VERSION)),
     "after-children": Handler(after_children.evaluate, (read_events,)),
@@ -137,6 +145,20 @@ def evaluate(case, execution):
 
 
 POLICY_EVIDENCE = {
+    "migration_observation": {
+        "observation_only": "Record probe counts and the package markers visible when the root probe runs.",
+        "inconclusive": "The build result, expected package markers, or probe records are inconsistent.",
+    },
+    "dependency_verification": {
+        "met": "One report probe sees both dependencies verified at execution time.",
+        "not_met": "The build completes, but the report probe count or observed markers differ from the requirement.",
+        "inconclusive": "Require a successful build, both final verify markers, and matching probe records.",
+    },
+    "fork_probe": {
+        "met": "One verify probe sees the package marker for its own project.",
+        "not_met": "The build completes, but the probe count or package evidence differs from the requirement.",
+        "inconclusive": "Require a successful build and matching probe records.",
+    },
     "ordered": {
         "met": "Require a successful exit, exact owner hook counts, ordered active contributions, and matching ZIP bytes.",
         "not_met": "Require a checked missing-output trace or complete outputs with a concrete hook or scope violation.",

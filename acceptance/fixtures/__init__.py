@@ -3,7 +3,7 @@
 
 from fixtures.markers import create_fixture, create_nested, execution, pom, child_pom, PLUGIN
 from fixtures.site import _create_fixture, _pom, SITE_VERSION, JAVADOC_VERSION
-from fixtures import after_children
+from fixtures import after_children, migration
 from model import Handler
 
 
@@ -18,7 +18,10 @@ BUILDERS = {
                               (PLUGIN, after_children.PLUGIN_INPUTS)),
 }
 
-PREPARERS = {"after-children": after_children.prepare}
+MIGRATION_FIXTURES = ("reactor", "reporting", "single")
+BUILDERS.update({f"migration-{project}": migration.fixture_handler(project) for project in MIGRATION_FIXTURES})
+PREPARERS = {"after-children": after_children.prepare,
+             **{f"migration-{project}": migration.prepare for project in MIGRATION_FIXTURES}}
 
 
 def build(root, case):

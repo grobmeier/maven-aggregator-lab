@@ -6,8 +6,11 @@ def build_command(case, root, maven, common):
     command = [maven, *common, "--builder", case.builder, f"-T{case.threads}"]
     if case.fixture_kind in ("markers", "after-children"):
         command += [f"-Ddemo.eventRoot={root}", f"-Ddemo.contributors={case.contributors}"]
+    if case.profile:
+        command += [f"-P{case.profile}"]
     if case.failure:
-        command += [case.failure, "-Ddemo.failContributor=a"]
+        failure_property = "-DfailModule=b" if case.fixture_kind == "migration-reactor" else "-Ddemo.failContributor=a"
+        command += [case.failure, failure_property]
     if case.failure_stage:
         command += [f"-Ddemo.failureStage={case.failure_stage}"]
     if case.selection:

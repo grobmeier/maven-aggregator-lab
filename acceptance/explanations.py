@@ -123,6 +123,24 @@ WHY = {
         "Javadoc declares aggregator=true. The lab tests the same kind of call with a goal that declares @After(type = CHILDREN). "
         "Calling the test goal directly does not package the children."
     ),
+    "migration-legacy-package": "The aggregator flag makes this the legacy control for a collector bound to package.",
+    "migration-after-all-inherited": "Child POMs inherit the plain goal. Count executions in the root and both children.",
+    "migration-after-all-package": "Disable inheritance to see whether a successful package build gives the same root result.",
+    "migration-legacy-failure": "Fail child b during package. Observe whether the legacy collector runs when only a packages.",
+    "migration-after-all-failure": "Use the same child failure to see whether the after:all hook runs during cleanup.",
+    "migration-legacy-compile": "The command stops at compile. The legacy collector is bound to package.",
+    "migration-after-all-compile": "The command stops at compile. Check whether after:all still runs before either child packages.",
+    "migration-after-children-compile": "Bind the child-dependent goal to package. Check whether stopping at compile leaves it idle.",
+    "migration-legacy-direct": "Invoke the legacy aggregator after validate and count the projects that run it.",
+    "migration-plain-direct": "Invoke the plain goal after validate. A lifecycle binding supplies no ordering to this command.",
+    "migration-legacy-site": "Bind the legacy aggregator to site and record where Maven runs the goal.",
+    "migration-after-all-site": "Request the site lifecycle with the plain goal still bound to after:all.",
+    "migration-after-children-site": "Bind the child-dependent goal to site and record where Maven runs it.",
+    "report-verify-default": "A report module reads both dependencies' verify markers with the single-threaded builder.",
+    "report-verify-concurrent": "Child b delays its verify marker. Check what the plain report sees with two workers.",
+    "report-verify-after-dependencies": "The annotation tells Maven to wait for verify in the report module's dependencies.",
+    "fork-package-at-verify": "A verify goal forks package. Check whether the goal runs and sees its own package marker.",
+    "after-project-at-verify": "The verify goal declares same-project ordering after package. Check the same package evidence.",
 }
 
 

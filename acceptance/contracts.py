@@ -22,7 +22,7 @@ def handler_contract(handler):
 
 def requirement_contract(case):
     semantics = {key: value for key, value in asdict(case).items()
-                 if key not in DISPLAY_FIELDS and (key != "cli_goal" or value)}
+                 if key not in DISPLAY_FIELDS and (key not in {"cli_goal", "profile"} or value)}
     payload = {"schema": 2, "case": semantics,
                "command": build_command(case, Path("<case>"), "<maven>", []),
                "fixture": handler_contract(BUILDERS[case.fixture_kind]),

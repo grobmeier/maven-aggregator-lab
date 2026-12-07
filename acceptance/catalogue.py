@@ -6,12 +6,12 @@ from cases import ordering
 from cases import failure
 from cases import selection
 from cases import inheritance
-from cases import site
+from cases import site, migration
 import re
 
 # Family registration is explicit. No filesystem or plugin discovery occurs.
 CASES = sorted([*ordering.CASES, *failure.CASES, *selection.CASES,
-                *inheritance.CASES, *site.CASES], key=lambda case: case.order)
+                *inheritance.CASES, *site.CASES, *migration.CASES], key=lambda case: case.order)
 GROUPS = tuple(dict.fromkeys(case.group for case in CASES))
 
 
@@ -36,7 +36,7 @@ def validate(cases=CASES):
             raise ValueError("Worker counts and contract versions must be positive.")
         if case.requirement_policy not in {
             "ordered", "observation", "failure_safety", "success_only", "rendered_site", "children_ordered",
-            "children_failure", "children_direct",
+            "children_failure", "children_direct", "migration_observation", "dependency_verification", "fork_probe",
         }:
             raise ValueError("Select a registered requirement policy.")
         if case.fixture_kind not in BUILDERS or case.assessment_kind not in EVALUATORS:
@@ -83,7 +83,8 @@ def case_metadata(case):
                 "requirement_policy": case.requirement_policy, "sets": list(case.sets)}
     intended = case.requirement
     return {"case": case.name, "purpose": case.purpose, "builder": case.builder, "threads": case.threads,
-            "start_binding": "before:site" if case.lifecycle == "site" else "before:all",
+            "start_binding": "" if case.fixture_kind.startswith("migration-") else
+            ("before:site" if case.lifecycle == "site" else "before:all"),
             "end_binding": case.phase, "lifecycle": case.lifecycle, "selection": case.selection,
             "single_project": case.single, "nested_group": case.nested, "contributor_policy": case.contributors,
             "expectation": case.expectation, "intended_requirement": intended,
@@ -102,6 +103,7 @@ def case_metadata(case):
                 "explicit-copies": "Count exactly two start and finish executions: root and explicitly configured child a.",
                 "children-aggregation": "Check the root probe and look for inherited probes in both children.",
                 "children-failure": "Require the deliberate child a package failure and check all projects for collector execution.",
+                "migration-probe": "Check the build result, probe execution count and phase markers.",
                 "children-direct": "Count direct CLI executions at the root and in both children.",
             }[case.expectation]}
 
