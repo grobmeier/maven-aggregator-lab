@@ -69,15 +69,27 @@ class ProgressTests(unittest.TestCase):
         self.successful(extra=["start:a"])
         self.assertEqual(suite.assess(self.case, self.root, 0, "")[:2], ("not_met", "passed"))
 
-    def test_inheritance_improvement_requires_root_only_hooks(self):
-        case = next(case for case in suite.CASES if case.name == "inheritance-on")
+    def test_inheritance_cases_check_which_projects_run_the_hooks(self):
         self.successful()
-        self.events.write_text(self.events.read_text().replace("cleanup:fixture-root", "finish:fixture-root\ncleanup:fixture-root"))
-        self.assertEqual(suite.assess(case, self.root, 0, "")[0], "met")
-        events = ["start:fixture-root", "start:a", "work:a", "finish:a", "start:b", "work:b", "finish:b",
-                  "finish:fixture-root", "cleanup:fixture-root", "end-attempt:fixture-root", "end-success:fixture-root"]
-        self.events.write_text("\n".join(events) + "\n")
-        self.assertEqual(suite.assess(case, self.root, 0, "")[:2], ("not_met", "passed"))
+        cases = {case.name: case for case in suite.CASES}
+        work_a = ("work:a",)
+        work_b = ("work:b",)
+        hooks_a = ("start:a", "work:a", "finish:a")
+        hooks_b = ("start:b", "work:b", "finish:b")
+        traces = (
+            ("inheritance-off", work_a, work_b, "met", "passed"),
+            ("inheritance-on", hooks_a, hooks_b, "not_met", "passed"),
+            ("inheritance-on", work_a, work_b, "met", "passed"),
+            ("explicit-child-hooks", hooks_a, work_b, "observation_only", "passed"),
+            ("explicit-child-hooks", work_a, work_b, "inconclusive", "FAILED"),
+            ("explicit-child-hooks", work_a, hooks_b, "inconclusive", "FAILED"),
+        )
+        for name, child_a, child_b, state, assertions in traces:
+            with self.subTest(case=name, child_a=child_a, child_b=child_b):
+                events = ("start:fixture-root", *child_a, *child_b, "finish:fixture-root",
+                          "cleanup:fixture-root", "end-attempt:fixture-root", "end-success:fixture-root")
+                self.events.write_text("\n".join(events) + "\n")
+                self.assertEqual(suite.assess(cases[name], self.root, 0, "")[:2], (state, assertions))
 
     def test_failure_safety_does_not_invent_cleanup_policy(self):
         case = next(case for case in suite.CASES if case.name == "failure-fast")
