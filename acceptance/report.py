@@ -11,7 +11,7 @@ import re
 import shlex
 from explanations import WHY, plain_observation
 from progress import STATES, compare_runs, read_results, state
-from reactor_diagram import render_reactor_diagram
+from reactor_diagram import render_reactor_diagram, render_reactor_overview
 
 
 STATUSES = {
@@ -354,6 +354,7 @@ def generate_report(directory, compare_to=None):
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     content = f"""<main><p><strong>{assertion_count} cases passed their diagnostic assertions.</strong> {completed_count} of {sum(counts.values())} selected cases have complete results.</p>
 <p class="note">{version}<br>Report generated {generated}. Runtime paths are omitted from this HTML.</p>{warning}
+{render_reactor_overview(selected)}
 {progress}
 <section class="summary" aria-label="Case status counts">{summary}</section>
 <p class="note">Green applies only to the fixture's bounded requirement. Amber identifies a gap or a reproduced failure. Blue records an observation. Red identifies unexpected assertions. Grey means incomplete.</p>
@@ -393,15 +394,25 @@ dl{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:
 .case-explanation h3{{margin:12px 0 3px}}.case-explanation p{{margin:0 0 6px;max-width:75ch}}.case-explanation p:last-child{{margin-bottom:0}}
 .reactor-diagram{{max-width:520px;margin:12px 0;padding:10px;background:white;border:1px solid var(--line);border-radius:8px}}
 .reactor-diagram svg{{display:block;width:100%;height:auto}}.reactor-diagram figcaption{{text-align:center;font-size:13px;color:var(--muted)}}
+.reactor-overview{{background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(12px,3vw,24px);margin:18px 0}}
+.reactor-overview>p{{color:var(--muted);margin:8px 0 16px}}.reactor-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}}
+.reactor-card{{min-width:0;background:#f8fafd;border:1px solid var(--line);border-radius:10px;padding:12px;scroll-margin-top:16px}}
+.reactor-card h3{{color:var(--ink);font-size:15px;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}}
+.reactor-card p{{font-size:14px;margin:6px 0}}.reactor-card .case-config{{font-size:13px;color:var(--muted);overflow-wrap:anywhere}}
+.reactor-card .reactor-diagram{{margin:10px 0}}.reactor-case-list{{margin:8px 0 0;padding-left:20px;overflow-wrap:anywhere}}
+.reactor-case-list li+li{{margin-top:12px}}#reactor-gallery{{margin:0 0 16px;padding:10px 0}}#reactor-gallery .reactor-grid{{margin-top:12px}}
 .reason{{background:#f3f5f9;border-left:3px solid #9aadc5;padding:14px 16px;margin:8px 0 16px}}.reason p{{margin:0 0 7px}}.reason p:last-child{{margin-bottom:0}}.paired ul{{padding-left:20px}}article{{scroll-margin-top:18px}}
 code{{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}}pre{{background:#f3f5f9;padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}}footer{{margin-top:16px;font-size:13px}}[hidden]{{display:none!important}}
 @media(max-width:760px){{.summary{{grid-template-columns:repeat(2,minmax(0,1fr))}}dl{{grid-template-columns:1fr 1fr}}.comparison{{grid-template-columns:1fr;gap:8px}}article{{padding:18px}}}}
+@media(max-width:940px){{.reactor-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+@media(max-width:580px){{.reactor-grid{{grid-template-columns:1fr}}}}
 @media print{{body{{background:white}}.masthead{{background:white;color:var(--ink);padding:15px}}.masthead p,.eyebrow{{color:var(--ink)}}button{{cursor:default}}article{{break-inside:avoid;box-shadow:none}}.toolbar{{display:none}}}}
 </style></head><body><header class="masthead"><div class="eyebrow">{edition}</div>
 <h1>Maven Aggregator Lab</h1><p>Lifecycle acceptance report. Passing diagnostic assertions can expose known requirement gaps. Expected failures do not mean the feature works.</p></header>
 {content}
 <script>document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{{const selected=button.dataset.filter;document.querySelectorAll('article[data-status]').forEach(card=>{{card.hidden=selected!=='all'&&card.dataset.status!==selected;}});}}));</script>
 <script>document.querySelectorAll('a.case-link').forEach(link=>link.addEventListener('click',()=>{{document.querySelectorAll('article[data-status]').forEach(card=>{{card.hidden=false;}});}}));</script>
+<script>document.querySelectorAll('a[href^="#diagram-"]').forEach(link=>link.addEventListener('click',()=>{{document.getElementById('reactor-gallery').open=true;}}));</script>
 </body></html>"""
 
 

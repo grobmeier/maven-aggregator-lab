@@ -39,12 +39,15 @@ class ReportParser(HTMLParser):
         self.links = []
         self.scripts = []
         self.images = []
+        self.ids = []
         self.current_filter = None
         self.in_strong = False
         self.feed(text)
 
     def handle_starttag(self, tag, attributes):
         attributes = dict(attributes)
+        if "id" in attributes:
+            self.ids.append(attributes["id"])
         if tag == "article" and "data-case" in attributes:
             self.cards[attributes["data-case"]] = attributes.get("data-status")
         if tag == "button":
@@ -168,6 +171,21 @@ class ReportContractTests(TemporaryFixture):
                 nodes = {node.get("data-project"): node for node in figure.iter() if node.get("data-project")}
                 self.assertEqual({path: node.get("data-selection") for path, node in nodes.items()}, expected)
                 self.assertIn(role, "".join(nodes[owner].itertext()))
+
+    def test_partial_report_has_distinct_layouts_and_links_to_all_cases(self):
+        self.manifest(["partial-selected"])
+        text, parsed = self.render()
+        self.assertEqual(text.count('data-diagram-view="overview"'), 7)
+        self.assertEqual(text.count('data-diagram-view="gallery"'), len(suite.CASES))
+        self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
+        for case in suite.CASES:
+            self.assertIn(f"diagram-{case.name}", parsed.ids)
+            expected_link = "#case-partial-selected" if case.name == "partial-selected" else f"#diagram-{case.name}"
+            self.assertIn(expected_link, parsed.links)
+        self.assertIn("Show all " + str(len(suite.CASES)) + " case diagrams", text)
+        self.assertIn("Fixed inputs a,b", text)
+        self.assertIn("singlethreaded · 1 worker · mvn package · Binding package", text)
+        self.assertIn("concurrent · 1 worker · mvn package · Binding package", text)
 
     def test_explanations_use_baseline_evidence_for_comparable_changes(self):
         current = self.record("after-children-direct-cli", requirement_state="met", requirement_contract="same",
@@ -343,6 +361,7 @@ class PublishedReportTests(TemporaryFixture):
         self.assertEqual(set(parsed.cards), {case.name for case in suite.CASES})
         self.assertEqual(html.count("<summary>Explain this case</summary>"), len(suite.CASES))
         self.assertEqual(html.count('<figure class="reactor-diagram">'), len(suite.CASES))
+        self.assertEqual(html.count('data-diagram-view="gallery"'), len(suite.CASES))
         self.assertIn(self.run_url, parsed.links)
         self.assertIn("1" * 40, html)
         self.assertIn("2" * 40, html)

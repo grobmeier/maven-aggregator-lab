@@ -8,6 +8,7 @@ import re
 
 from catalogue import CASES, case_metadata
 from progress import compare_runs, read_results, state
+from reactor_diagram import render_reactor_overview
 from report import (STATUSES, case_explanation, comparison_links, load_json,
                     render_progress, render_status_counts, report_document, safe_text, status_for)
 
@@ -67,6 +68,7 @@ def generate_page(candidate, output, run_url, baseline=None):
     content = f"""<main><p><strong>{len(current)} cases passed their diagnostic assertions.</strong></p>
 <p class="note">{"<br>".join(provenance)}</p>
 <p><a href="{run_url}">View the GitHub Actions run and download evidence</a></p>
+{render_reactor_overview(selected)}
 {progress}
 <section class="summary" aria-label="Case status counts">{render_status_counts(counts)}</section>
 <div class="toolbar"><button data-filter="all">Show all cases</button></div>
