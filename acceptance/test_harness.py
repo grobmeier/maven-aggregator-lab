@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,6 +26,7 @@ import pages
 import report
 import suite
 from explanations import WHY
+from reactor_diagram import render_reactor_diagram
 
 
 class ReportParser(HTMLParser):
@@ -145,7 +147,27 @@ class ReportContractTests(TemporaryFixture):
         self.manifest(names)
         text, _ = self.render()
         self.assertEqual(text.count('<details class="case-explanation"><summary>Explain this case</summary>'), len(names))
+        self.assertEqual(text.count('<figure class="reactor-diagram">'), len(names))
         self.assertIn("No complete result is available for this case.", text)
+
+    def test_reactor_diagrams_show_project_scope_and_hook_ownership(self):
+        cases = (
+            ("partial-root-expansion", {".": "selected", "a": "selected", "b": "selected"}, ".", "Declares hooks"),
+            ("partial-selected", {".": "selected", "a": "selected", "b": "excluded"}, ".", "Declares hooks"),
+            ("partial-no-root", {".": "excluded", "a": "selected", "b": "excluded"}, ".", "Declares hooks"),
+            ("nested-selected", {".": "excluded", "group": "selected", "group/a": "selected",
+                                 "group/b": "excluded", "outside": "excluded"}, "group", "Declares hooks"),
+            ("explicit-child-hooks", {".": "selected", "a": "selected", "b": "selected"}, "a", "Declares own hooks"),
+            ("report-verify-concurrent", {".": "selected", "a": "selected", "b": "selected", "report": "selected"},
+             "report", "Depends on a and b"),
+            ("site-single", {".": "selected"}, ".", "Declares hooks"),
+        )
+        for name, expected, owner, role in cases:
+            with self.subTest(case=name):
+                figure = ElementTree.fromstring(render_reactor_diagram(name))
+                nodes = {node.get("data-project"): node for node in figure.iter() if node.get("data-project")}
+                self.assertEqual({path: node.get("data-selection") for path, node in nodes.items()}, expected)
+                self.assertIn(role, "".join(nodes[owner].itertext()))
 
     def test_explanations_use_baseline_evidence_for_comparable_changes(self):
         current = self.record("after-children-direct-cli", requirement_state="met", requirement_contract="same",
@@ -320,6 +342,7 @@ class PublishedReportTests(TemporaryFixture):
 
         self.assertEqual(set(parsed.cards), {case.name for case in suite.CASES})
         self.assertEqual(html.count("<summary>Explain this case</summary>"), len(suite.CASES))
+        self.assertEqual(html.count('<figure class="reactor-diagram">'), len(suite.CASES))
         self.assertIn(self.run_url, parsed.links)
         self.assertIn("1" * 40, html)
         self.assertIn("2" * 40, html)

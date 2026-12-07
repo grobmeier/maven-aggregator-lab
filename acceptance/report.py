@@ -11,6 +11,7 @@ import re
 import shlex
 from explanations import WHY, plain_observation
 from progress import STATES, compare_runs, read_results, state
+from reactor_diagram import render_reactor_diagram
 
 
 STATUSES = {
@@ -119,6 +120,7 @@ def case_explanation(name, result, baseline, *, fallback=None):
     earlier = f"<p><strong>Baseline</strong> {safe_text(plain_observation(baseline, fallback=fallback))}</p>" if baseline else ""
     return f"""<details class="case-explanation"><summary>Explain this case</summary>
 <h3>Why would I do this?</h3><p>{safe_text(WHY[name])}</p>
+{render_reactor_diagram(name)}
 <h3>What happened?</h3>{earlier}<p><strong>This run</strong> {current}</p></details>"""
 
 
@@ -389,6 +391,8 @@ dl{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:
 .comparison{{display:grid;grid-template-columns:1fr 1fr;gap:24px}}.comparison p{{margin:0 0 14px}}details{{border-top:1px solid var(--line);margin-top:10px;padding-top:13px}}summary{{cursor:pointer;font-weight:650;font-size:14px}}ol{{padding-left:26px}}li{{margin:5px 0}}
 .case-explanation{{background:#f3f5f9;border:1px solid var(--line);border-radius:8px;margin:0 0 18px;padding:10px 14px}}
 .case-explanation h3{{margin:12px 0 3px}}.case-explanation p{{margin:0 0 6px;max-width:75ch}}.case-explanation p:last-child{{margin-bottom:0}}
+.reactor-diagram{{max-width:520px;margin:12px 0;padding:10px;background:white;border:1px solid var(--line);border-radius:8px}}
+.reactor-diagram svg{{display:block;width:100%;height:auto}}.reactor-diagram figcaption{{text-align:center;font-size:13px;color:var(--muted)}}
 .reason{{background:#f3f5f9;border-left:3px solid #9aadc5;padding:14px 16px;margin:8px 0 16px}}.reason p{{margin:0 0 7px}}.reason p:last-child{{margin-bottom:0}}.paired ul{{padding-left:20px}}article{{scroll-margin-top:18px}}
 code{{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}}pre{{background:#f3f5f9;padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}}footer{{margin-top:16px;font-size:13px}}[hidden]{{display:none!important}}
 @media(max-width:760px){{.summary{{grid-template-columns:repeat(2,minmax(0,1fr))}}dl{{grid-template-columns:1fr 1fr}}.comparison{{grid-template-columns:1fr;gap:8px}}article{{padding:18px}}}}
