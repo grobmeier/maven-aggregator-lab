@@ -25,7 +25,7 @@ CASES = [
         requirement_policy='ordered',
         requirement='Identify and aggregate the intended active contributors without a manually maintained dependency list.',
         active_contributors=('a',),
-        comparisons=(('partial-selected', 'Contributor policy only'),),
+        comparisons=(('partial-selected', 'Same POM and project selection, different collector setting'),),
         order=13,
     ),
     Case(

@@ -58,12 +58,14 @@ WHY = {
         "This case shows which projects Maven actually includes when the root is part of the selection."
     ),
     "partial-fixed": (
-        "Suppose you build only child a but the collector has a hard-coded list that includes b. "
-        "The collector still looks for b's file even though you excluded that project."
+        "Both cases use identical POMs and run with -pl '.,a,!b'. Maven selects the root and a, and excludes b. "
+        "Only the collector's command-line setting differs. Here, -Ddemo.contributors=a,b requires both inputs. "
+        "The collector rejects the build and produces no ZIP because b has no output."
     ),
     "partial-selected": (
-        "You might want a ZIP for just the modules you selected. "
-        "This uses the same project selection as partial-fixed and lets the collector take its list from the build."
+        "Both cases use identical POMs and run with -pl '.,a,!b'. Maven selects the root and a, and excludes b. "
+        "Here, -Ddemo.contributors=selected tells the collector to use the leaf modules in the selected build. "
+        "The ZIP contains only a's contribution."
     ),
     "partial-no-root": (
         "When you build just one module, you may expect a root hook to start or finish the whole command. "
