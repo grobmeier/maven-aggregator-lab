@@ -86,3 +86,9 @@ def create_fixture(root, case):
             if case.inheritance == "explicit" and name == "a":
                 extra = execution("child-start", "before:all", "start") + execution("child-finish", case.phase, "finish")
             (child / "pom.xml").write_text(child_pom(name, "fixture-root", work, extra))
+
+
+def create_reactor_hooks(root, case):
+    create_fixture(root, case)
+    root_pom = root / "pom.xml"
+    root_pom.write_text(root_pom.read_text().replace("<phase>before:all</phase>", "<phase>before:reactor</phase>"))

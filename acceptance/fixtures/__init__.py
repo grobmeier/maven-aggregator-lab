@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Explicit fixture registry shared by planning and execution."""
 
-from fixtures.markers import create_fixture, create_nested, execution, pom, child_pom, PLUGIN
+from fixtures.markers import create_fixture, create_nested, create_reactor_hooks, execution, pom, child_pom, PLUGIN
 from fixtures.site import _create_fixture, _pom, SITE_VERSION, JAVADOC_VERSION
 from fixtures import after_children, migration
 from model import Handler
@@ -13,6 +13,7 @@ def create_site(root, case):
 
 BUILDERS = {
     "markers": Handler(create_fixture, (create_nested, execution, pom, child_pom), (PLUGIN,)),
+    "reactor-hooks": Handler(create_reactor_hooks, (create_fixture, create_nested, execution, pom, child_pom), (PLUGIN,)),
     "site": Handler(create_site, (_create_fixture, _pom), (SITE_VERSION, JAVADOC_VERSION)),
     "after-children": Handler(after_children.create, (pom, child_pom, execution, after_children.prepare),
                               (PLUGIN, after_children.PLUGIN_INPUTS)),

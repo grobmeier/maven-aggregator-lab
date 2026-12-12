@@ -69,6 +69,10 @@ WHY = {
         "When you build just one module, you may expect a root hook to start or finish the whole command. "
         "This case checks what actually runs when Maven excludes the root POM."
     ),
+    "partial-no-root-reactor-hooks": (
+        "Keep the root excluded. Bind its goals to before:reactor and after:reactor. "
+        "Check that the root starts and finishes once and the archive contains only child a."
+    ),
     "nested-group": (
         "A repository can contain a group of modules that needs its own report. "
         "The group should collect from its own children even when a project outside the group also builds."

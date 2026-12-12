@@ -46,6 +46,7 @@ The smoke set covers sequential, concurrent, and standalone ordering.
 | `partial-no-root` | Exclude the root. Check whether root bindings still provide session hooks. | `ordered` |
 | `nested-group` | Run hooks at group, collect group/a and group/b, and exclude the outside sibling. | `ordered` |
 | `nested-selected` | Keep the group boundary while selecting only group/a as contributor. | `ordered` |
+| `partial-no-root-reactor-hooks` | Run explicit reactor hooks when project selection excludes the root. | `ordered` |
 
 ## Inheritance
 

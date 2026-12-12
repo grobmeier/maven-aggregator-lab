@@ -33,7 +33,7 @@ def project_layout(case):
 
 
 def project_roles(case):
-    if case.fixture_kind == "markers":
+    if case.fixture_kind in ("markers", "reactor-hooks"):
         roles = {"group" if case.nested else ".": "Declares hooks"}
         if case.inheritance == "on":
             roles.update({"a": "Inherits hooks", "b": "Inherits hooks"})

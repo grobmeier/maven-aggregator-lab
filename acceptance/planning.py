@@ -4,7 +4,7 @@
 
 def build_command(case, root, maven, common):
     command = [maven, *common, "--builder", case.builder, f"-T{case.threads}"]
-    if case.fixture_kind in ("markers", "after-children"):
+    if case.fixture_kind in ("markers", "after-children", "reactor-hooks"):
         command += [f"-Ddemo.eventRoot={root}", f"-Ddemo.contributors={case.contributors}"]
     if case.profile:
         command += [f"-P{case.profile}"]
