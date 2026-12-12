@@ -17,6 +17,7 @@ from reactor_diagram import render_reactor_diagram, render_reactor_overview
 STATUSES = {
     "met": ("✓", "Met in this fixture"),
     "known-gap": ("!", "Known requirement gap"),
+    "control": ("✓", "Intentional control reproduced"),
     "expected-failure": ("!", "Expected failure reproduced"),
     "observation": ("i", "Observation only"),
     "unexpected": ("×", "Unexpected assertion failure"),
@@ -29,6 +30,11 @@ from catalogue import COMPARISONS
 
 def outcome_reason(result, status):
     """Explain checked observations without assigning a cause to unexpected failures."""
+    events = result.get("events", [])
+    expectation = result.get("expectation")
+    if status in ("known-gap", "control") and expectation == "missing-b" and "work:a" in events and "work:b" not in events:
+        return ("Only a contributes, but the fixed contributor list still requires excluded b. "
+                "The collector reports a missing contribution because b was outside the selected build.")
     if result.get("requirement_reason"):
         return result["requirement_reason"]
     if status == "unexpected":
@@ -37,8 +43,6 @@ def outcome_reason(result, status):
     if status == "incomplete":
         return "Inconclusive: a complete result is missing. Check case JSON and available logs before interpreting the experiment."
     name = result.get("case", "")
-    events = result.get("events", [])
-    expectation = result.get("expectation")
     builder = result.get("builder", "recorded")
     binding = result.get("end_binding", "recorded")
     if expectation == "child-failure" and "child-failure:a" in events:
@@ -50,9 +54,6 @@ def outcome_reason(result, status):
     if expectation == "no-root" and events == ["work:a"]:
         return ("The selection excludes the root that owns the hooks. Only child work is recorded. "
                 "Root-bound hooks cannot act as session hooks in this selected build.")
-    if expectation == "missing-b" and "work:a" in events:
-        return ("Only a contributes, but the fixed contributor list still requires excluded b. "
-                "The checked missing-b failure concerns contributor selection, not builder timing.")
     if expectation == "inherited-copies" and all("start:" + owner in events for owner in ("fixture-root", "a", "b")):
         return ("Root, a, and b each record start and finish hooks. Inheritance copied those bindings. "
                 "The aggregator flag did not suppress the copies.")
@@ -129,6 +130,9 @@ def status_for(result):
         return "incomplete"
     if result["assertions"] != "passed":
         return "unexpected"
+    if (result.get("case") == "partial-fixed" and result.get("expectation") == "missing-b"
+            and result.get("requirement_state") == "not_met"):
+        return "control"
     if "requirement_state" in result:
         return {"met": "met", "not_met": "known-gap", "inconclusive": "unexpected",
                 "observation_only": "observation", "undefined_policy": "observation"}.get(result["requirement_state"], "incomplete")
@@ -209,14 +213,18 @@ def progress_section(directory, manifest, compare_to=None):
     changed_cases = {row["case"] for row in comparison["rows"] if row["change"] in ("improved", "regressed")}
     changed_baseline = {item["case"]: item for item in baseline["results"] if item["case"] in changed_cases} if has_baseline else {}
     html = render_progress(comparison, description, "Single run. Select --compare-to SAVED_RUN to measure progress.",
-                           evidence=evidence + "</p>")
+                           evidence=evidence + "</p>",
+                           controls={item["case"] for item in records if status_for(item) == "control"})
     return html, changed_baseline
 
 
-def render_progress(comparison, description, single_run, *, evidence=""):
-    counts = comparison["requirement_counts"]
+def render_progress(comparison, description, single_run, *, evidence="", controls=()):
+    counts = comparison["requirement_counts"].copy()
+    counts["not_met"] -= len(controls)
     has_baseline = comparison["has_baseline"]
     summary = "".join(f'<span class="requirement-stat state-{key}"><b>{counts[key]}</b> {key.replace("_", " ")}</span>' for key in STATES)
+    if controls:
+        summary += f'<span class="requirement-stat control"><b>{len(controls)}</b> intentional control</span>'
     changes = " · ".join(f"{safe_text(key.replace('_', ' '))}: {count}" for key, count in comparison["counts"].items()) if has_baseline else single_run
     rows = []
     for row in comparison["rows"]:
@@ -225,10 +233,12 @@ def render_progress(comparison, description, single_run, *, evidence=""):
             continue
         target = f'<a class="case-link" href="#case-{name}">{name}</a>' if row["current"] != "not_run" else safe_text(name)
         change = row["change"] if has_baseline else "not compared"
+        current = "intentional control" if name in controls else row["current"]
+        current_class = "control" if name in controls else "state-" + row["current"]
         rows.append(f'<tr><th scope="row">{target}</th><td>{safe_text(row["baseline"]) if has_baseline else "—"}</td>'
-                    f'<td class="state-{row["current"]}">{safe_text(row["current"])}</td><td>{safe_text(change)}</td></tr>')
+                    f'<td class="{current_class}">{safe_text(current)}</td><td>{safe_text(change)}</td></tr>')
     return f'''<section class="progress"><h2>Requirement progress</h2><p>{summary}</p>
-<p class="note">Requirement counts are separate from harness assertions. Not run means no current measurement.</p>
+<p class="note">Requirement counts exclude intentional controls. Raw results preserve their measured outcomes. Not run means no current measurement.</p>
 <p>{description}</p><p><strong>{changes}</strong></p>
 <p class="note">Inconclusive evidence cannot establish a regression or a fix. Changed fixture contracts are incomparable.
 Failure safety and cleanup policy are separate. Undefined policy never counts as met.</p>
@@ -297,11 +307,12 @@ def generate_report(directory, compare_to=None):
             details += f'<p class="note">Report plugins: {versions}</p>'
         if result.get("limitations"):
             details += '<p class="note">Limits: ' + " ".join(safe_text(item) for item in result["limitations"]) + '</p>'
-        if "requirement_state" in result:
+        if "requirement_state" in result and status != "control":
             details += '<p><strong>Requirement: ' + safe_text(result["requirement_state"]) + '</strong></p>'
         reason = safe_text(outcome_reason(merged, status))
         diagnostic_title = "Historical diagnostic" if "requirement_state" in result else "Expected diagnostic"
         meaning = {
+            "control": "The strict collector rejected the build without creating an incomplete archive.",
             "known-gap": "Diagnostic assertions passed. The intended requirement remains unmet in this case.",
             "expected-failure": "Diagnostic assertions passed for the deliberate failed build, not for successful aggregation.",
             "observation": "Diagnostic assertions passed for this trace. No broader scheduling guarantee follows.",
@@ -378,7 +389,7 @@ def report_document(content, edition):
 .summary{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}}button{{font:inherit;cursor:pointer}}
 .stat{{text-align:left;border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:3px;background:white}}
 .stat strong{{font-size:30px;line-height:1.2}}.stat span{{font-size:13px;font-weight:650}}button:focus-visible,a:focus-visible,summary:focus-visible{{outline:3px solid #2865a9;outline-offset:3px}}
-.met{{background:#e8f5ec;color:#175d38}}.known-gap,.expected-failure{{background:#fff1cc;color:#715000}}.observation{{background:#e8f0fe;color:#244c82}}
+.met{{background:#e8f5ec;color:#175d38}}.known-gap,.expected-failure{{background:#fff1cc;color:#715000}}.observation,.control{{background:#e8f0fe;color:#244c82}}
 .progress{{background:white;border:1px solid var(--line);border-radius:14px;padding:24px;margin:18px 0}}.requirement-stat{{display:inline-block;padding:8px;margin:3px;border-radius:6px}}
 .state-met{{background:#e8f5ec;color:#175d38}}.state-not_met{{background:#fce8e8;color:#8f2525}}.state-inconclusive,.state-not_run{{background:#e9edf2;color:#354052}}
 .state-observation_only,.state-undefined_policy{{background:#e8f0fe;color:#244c82}}.table-scroll{{overflow-x:auto}}table{{width:100%;border-collapse:collapse;font-size:14px}}th,td{{padding:9px;text-align:left;border-bottom:1px solid var(--line)}}

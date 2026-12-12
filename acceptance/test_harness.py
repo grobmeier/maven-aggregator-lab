@@ -278,7 +278,7 @@ class ReportContractTests(TemporaryFixture):
     def test_non_builder_gaps_explain_the_recorded_context(self):
         cases = [
             ("partial-no-root", "no-root", ["work:a"], "selection excludes the root"),
-            ("partial-fixed", "missing-b", ["work:a", "end-attempt:fixture-root"], "contributor selection, not builder timing"),
+            ("partial-fixed", "missing-b", ["work:a", "end-attempt:fixture-root"], "b was outside the selected build"),
             ("inheritance-on", "inherited-copies", ["start:fixture-root", "start:a", "start:b"], "Inheritance copied those bindings"),
             ("failure-fast", "child-failure", ["child-failure:a", "cleanup:fixture-root", "end-attempt:fixture-root"], "Cleanup and the end attempt still ran"),
             ("failure-after-output", "false-success", ["child-failure:a", "end-success:fixture-root"], "Maven still exited with failure"),
@@ -290,6 +290,15 @@ class ReportContractTests(TemporaryFixture):
                 reason = report.outcome_reason(value, report.status_for(value))
                 self.assertIn(explanation, reason)
                 self.assertNotIn("reproduces this timing gap", reason)
+
+    def test_fixed_contributor_report_explains_the_excluded_module(self):
+        value = self.record(
+            "partial-fixed", expectation="missing-b", events=["work:a", "end-attempt:fixture-root"],
+            exit_code=1, requirement_state="not_met",
+            requirement_reason="KNOWN GAP: aggregation ran before required contributions (b).",
+        )
+        reason = report.outcome_reason(value, report.status_for(value))
+        self.assertIn("b was outside the selected build", reason)
 
     def test_controlled_comparisons_link_selected_peers_and_name_absent_peers(self):
         self.record("seq-after-all", builder="singlethreaded", expectation="early", exit_code=1,
@@ -374,6 +383,26 @@ class PublishedReportTests(TemporaryFixture):
         self.assertEqual([path.name for path in output.iterdir()], ["index.html"])
         self.assertEqual((candidate / "results.json").read_bytes(), saved_results)
         self.assertFalse((candidate / "comparison.json").exists())
+
+    def test_public_report_counts_fixed_contributors_as_a_control(self):
+        candidate = self.root / "candidate"
+        self.write_run(candidate, "1" * 40, "not_met", "An open requirement.")
+        results = candidate / "results.json"
+        records = json.loads(results.read_text())
+        fixed = next(item for item in records if item["case"] == "partial-fixed")
+        fixed.update(expectation="missing-b", requirement_state="not_met",
+                     events=["work:a", "end-attempt:fixture-root"])
+        self.write_json(results, records)
+        saved = results.read_bytes()
+
+        html = pages.generate_page(candidate, self.root / "public", self.run_url).read_text()
+        self.assertEqual(ReportParser(html).cards["partial-fixed"], "control")
+        self.assertIn('<b>1</b> not met', html)
+        self.assertIn('<b>1</b> intentional control', html)
+        control = html.split('<article id="case-partial-fixed"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('href="#case-partial-selected"', control)
+        self.assertIn("b was outside the selected build", control)
+        self.assertEqual(results.read_bytes(), saved)
 
     def test_a_single_run_can_publish_but_an_incomplete_run_cannot(self):
         candidate = self.root / "candidate"

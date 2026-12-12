@@ -9,7 +9,7 @@ import re
 from catalogue import CASES, case_metadata
 from progress import compare_runs, read_results, state
 from reactor_diagram import render_reactor_overview
-from report import (STATUSES, case_explanation, comparison_links, load_json,
+from report import (STATUSES, case_explanation, comparison_links, load_json, outcome_reason,
                     render_progress, render_status_counts, report_document, safe_text, status_for)
 
 
@@ -45,7 +45,8 @@ def generate_page(candidate, output, run_url, baseline=None):
     comparison["has_baseline"] = bool(before)
     comparison["requirement_counts"] = Counter(state(item) for item in current)
     progress = render_progress(comparison, "Compare only matching fixture contracts.",
-                               "This run has no baseline.")
+                               "This run has no baseline.",
+                               controls={item["case"] for item in current if status_for(item) == "control"})
     changes = {row["case"] for row in comparison["rows"] if row["change"] in ("improved", "regressed")}
     earlier = {item["case"]: item for item in before if item["case"] in changes}
     by_name = {item["case"]: item for item in current}
@@ -58,11 +59,13 @@ def generate_page(candidate, output, run_url, baseline=None):
         icon, label = STATUSES[status]
         explanation = case_explanation(name, result, earlier.get(name),
                                        fallback="The workflow artifact contains the detailed observation.")
+        heading = "Why the control fails" if status == "control" else "Intended requirement"
+        detail = outcome_reason(result, status) if status == "control" else spec["intended_requirement"]
         cards.append(f"""<article id="case-{name}" data-case="{name}" data-status="{status}">
 <header><h2>{name}</h2><span class="badge {status}">{icon} {label}</span></header>
 <p class="purpose">{safe_text(spec["purpose"])}</p>
 {explanation}
-<h3>Intended requirement</h3><p>{safe_text(spec["intended_requirement"])}</p>
+<h3>{heading}</h3><p>{safe_text(detail)}</p>
 {comparison_links(name, selected)}
 </article>""")
     content = f"""<main><p><strong>{len(current)} cases passed their diagnostic assertions.</strong></p>
