@@ -25,6 +25,10 @@ jobs:
     timeout-minutes: 60
     env:
       PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
+      # Give Maven Central time to lift an HTTP 429 rate limit.
+      MAVEN_OPTS: >-
+        -Daether.transport.http.retryHandler.count.central=5
+        -Daether.transport.http.retryHandler.interval.central=30000
     outputs:
       pages_artifact: ${{ env.PAGES_ARTIFACT }}
     steps:
