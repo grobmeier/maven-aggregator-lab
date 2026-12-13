@@ -153,6 +153,17 @@ class ReportContractTests(TemporaryFixture):
         self.assertEqual(text.count('<figure class="reactor-diagram">'), len(names))
         self.assertIn("No complete result is available for this case.", text)
 
+    def test_scenario_guide_links_only_to_cases_in_the_report(self):
+        self.manifest(["partial-selected", "after-project-at-verify"])
+        text, parsed = self.render()
+        guide = text.split('<section class="scenario-guide"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("The collector expects an excluded child", guide)
+        self.assertIn('href="#case-partial-selected"', guide)
+        self.assertNotIn('href="#case-partial-fixed"', guide)
+        self.assertNotIn("The root is outside the selection", guide)
+        self.assertIn("Cycle error and integration test", guide)
+        self.assertTrue(all(link[1:] in parsed.ids for link in ReportParser(guide).links if link.startswith("#")))
+
     def test_reactor_diagrams_show_project_scope_and_hook_ownership(self):
         cases = (
             ("partial-root-expansion", {".": "selected", "a": "selected", "b": "selected"}, ".", "Declares hooks"),
@@ -371,6 +382,8 @@ class PublishedReportTests(TemporaryFixture):
         self.assertEqual(html.count("<summary>Explain this case</summary>"), len(suite.CASES))
         self.assertEqual(html.count('<figure class="reactor-diagram">'), len(suite.CASES))
         self.assertEqual(html.count('data-diagram-view="gallery"'), len(suite.CASES))
+        self.assertLess(html.index('id="scenario-heading"'), html.index('aria-label="Case results"'))
+        self.assertIn("https://github.com/grobmeier/maven/commit/f4001d4e48a06e618c44a4d20d930fc96d977f93", parsed.links)
         self.assertIn(self.run_url, parsed.links)
         self.assertIn("1" * 40, html)
         self.assertIn("2" * 40, html)

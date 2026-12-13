@@ -12,6 +12,7 @@ import shlex
 from explanations import WHY, plain_observation
 from progress import STATES, compare_runs, read_results, state
 from reactor_diagram import render_reactor_diagram, render_reactor_overview
+from scenarios import render_scenario_guide
 
 
 STATUSES = {
@@ -378,6 +379,7 @@ def generate_report(directory, compare_to=None):
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     content = f"""<main><p><strong>{assertion_count} cases passed their diagnostic assertions.</strong> {completed_count} of {sum(counts.values())} selected cases have complete results.</p>
 <p class="note">{version}<br>Report generated {generated}. Runtime paths are omitted from this HTML.</p>{warning}
+{render_scenario_guide(selected)}
 {render_reactor_overview(selected)}
 {progress}
 <section class="summary" aria-label="Case status counts">{summary}</section>
@@ -418,6 +420,9 @@ dl{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:
 .case-explanation h3{{margin:12px 0 3px}}.case-explanation p{{margin:0 0 6px;max-width:75ch}}.case-explanation p:last-child{{margin-bottom:0}}
 .reactor-diagram{{max-width:520px;margin:12px 0;padding:10px;background:white;border:1px solid var(--line);border-radius:8px}}
 .reactor-diagram svg{{display:block;width:100%;height:auto}}.reactor-diagram figcaption{{text-align:center;font-size:13px;color:var(--muted)}}
+.scenario-guide{{background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(12px,3vw,24px);margin:18px 0}}
+.scenario-guide>p{{color:var(--muted);max-width:75ch}}.scenario-guide details{{margin:0;padding:12px 0;scroll-margin-top:16px}}
+.scenario-guide summary{{font-size:16px}}.scenario-guide details p{{max-width:75ch;margin:8px 0 0;overflow-wrap:anywhere}}
 .reactor-overview{{background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(12px,3vw,24px);margin:18px 0}}
 .reactor-overview>p{{color:var(--muted);margin:8px 0 16px}}.reactor-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}}
 .reactor-card{{min-width:0;background:#f8fafd;border:1px solid var(--line);border-radius:10px;padding:12px;scroll-margin-top:16px}}
