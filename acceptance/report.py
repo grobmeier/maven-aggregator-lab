@@ -35,6 +35,10 @@ def outcome_reason(result, status):
     if status in ("known-gap", "control") and expectation == "missing-b" and "work:a" in events and "work:b" not in events:
         return ("Only a contributes, but the fixed contributor list still requires excluded b. "
                 "The collector reports a missing contribution because b was outside the selected build.")
+    if (status in ("known-gap", "control") and result.get("case") == "partial-no-root"
+            and expectation == "no-root" and events == ["work:a"]):
+        return ("The selection excludes the root that owns before:all and after:all. "
+                "Maven builds a without running the root hooks or creating a root archive.")
     if result.get("requirement_reason"):
         return result["requirement_reason"]
     if status == "unexpected":
@@ -51,9 +55,6 @@ def outcome_reason(result, status):
     if expectation == "false-success" and "child-failure:a" in events and "end-success:fixture-root" in events:
         return ("The trace records end success after the child failure. Available contribution files let the collector create a ZIP. "
                 "Maven still exited with failure, so this end hook is not success-only.")
-    if expectation == "no-root" and events == ["work:a"]:
-        return ("The selection excludes the root that owns the hooks. Only child work is recorded. "
-                "Root-bound hooks cannot act as session hooks in this selected build.")
     if expectation == "inherited-copies" and all("start:" + owner in events for owner in ("fixture-root", "a", "b")):
         return ("Root, a, and b each record start and finish hooks. Inheritance copied those bindings. "
                 "The aggregator flag did not suppress the copies.")
@@ -132,6 +133,10 @@ def status_for(result):
         return "unexpected"
     if (result.get("case") == "partial-fixed" and result.get("expectation") == "missing-b"
             and result.get("requirement_state") == "not_met"):
+        return "control"
+    if (result.get("case") == "partial-no-root" and result.get("expectation") == "no-root"
+            and result.get("requirement_state") == "not_met" and result.get("exit_code") == 0
+            and result.get("events") == ["work:a"]):
         return "control"
     if "requirement_state" in result:
         return {"met": "met", "not_met": "known-gap", "inconclusive": "unexpected",
@@ -224,7 +229,8 @@ def render_progress(comparison, description, single_run, *, evidence="", control
     has_baseline = comparison["has_baseline"]
     summary = "".join(f'<span class="requirement-stat state-{key}"><b>{counts[key]}</b> {key.replace("_", " ")}</span>' for key in STATES)
     if controls:
-        summary += f'<span class="requirement-stat control"><b>{len(controls)}</b> intentional control</span>'
+        label = "intentional control" if len(controls) == 1 else "intentional controls"
+        summary += f'<span class="requirement-stat control"><b>{len(controls)}</b> {label}</span>'
     changes = " · ".join(f"{safe_text(key.replace('_', ' '))}: {count}" for key, count in comparison["counts"].items()) if has_baseline else single_run
     rows = []
     for row in comparison["rows"]:
@@ -311,8 +317,17 @@ def generate_report(directory, compare_to=None):
             details += '<p><strong>Requirement: ' + safe_text(result["requirement_state"]) + '</strong></p>'
         reason = safe_text(outcome_reason(merged, status))
         diagnostic_title = "Historical diagnostic" if "requirement_state" in result else "Expected diagnostic"
+        expected_diagnostic = safe_text(merged.get("expected_diagnostic", merged.get("expectation", "Not recorded.")))
+        if status == "control":
+            expectation_details = f"<h3>Control expectation</h3><p>{expected_diagnostic}</p>"
+            observation_details = ""
+        else:
+            requirement = safe_text(merged.get("intended_requirement", "Not recorded."))
+            expectation_details = (f"<h3>Intended requirement</h3><p>{requirement}</p>"
+                                   f"<h3>{diagnostic_title}</h3><p>{expected_diagnostic}</p>")
+            observation_details = f"<div><h3>Observed result</h3><p>{safe_text(observation)}</p></div>"
         meaning = {
-            "control": "The strict collector rejected the build without creating an incomplete archive.",
+            "control": "The observed result matches the control. See the linked case for the supported behavior.",
             "known-gap": "Diagnostic assertions passed. The intended requirement remains unmet in this case.",
             "expected-failure": "Diagnostic assertions passed for the deliberate failed build, not for successful aggregation.",
             "observation": "Diagnostic assertions passed for this trace. No broader scheduling guarantee follows.",
@@ -327,9 +342,7 @@ def generate_report(directory, compare_to=None):
 <p class="purpose">{safe_text(merged.get('purpose', 'No purpose recorded.'))}</p>
 {case_explanation(name, result, changed_baseline.get(name))}
 {details}
-<div class="comparison"><div><h3>Intended requirement</h3><p>{safe_text(merged.get('intended_requirement', 'Not recorded.'))}</p>
-<h3>{diagnostic_title}</h3><p>{safe_text(merged.get('expected_diagnostic', merged.get('expectation', 'Not recorded.')))}</p></div>
-<div><h3>Observed result</h3><p>{safe_text(observation)}</p></div></div>
+<div class="comparison"><div>{expectation_details}</div>{observation_details}</div>
 <div class="reason"><h3>Why this outcome?</h3><p>{reason}</p><p class="note">{meaning}</p></div>
 {comparison_links(name, selected)}
 <details><summary>Inspect events and command</summary><ol>{sequence}</ol>

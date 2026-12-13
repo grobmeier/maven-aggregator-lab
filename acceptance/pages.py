@@ -59,7 +59,7 @@ def generate_page(candidate, output, run_url, baseline=None):
         icon, label = STATUSES[status]
         explanation = case_explanation(name, result, earlier.get(name),
                                        fallback="The workflow artifact contains the detailed observation.")
-        heading = "Why the control fails" if status == "control" else "Intended requirement"
+        heading = "What this control shows" if status == "control" else "Intended requirement"
         detail = outcome_reason(result, status) if status == "control" else spec["intended_requirement"]
         cards.append(f"""<article id="case-{name}" data-case="{name}" data-status="{status}">
 <header><h2>{name}</h2><span class="badge {status}">{icon} {label}</span></header>

@@ -404,6 +404,35 @@ class PublishedReportTests(TemporaryFixture):
         self.assertIn("b was outside the selected build", control)
         self.assertEqual(results.read_bytes(), saved)
 
+    def test_public_report_links_legacy_root_exclusion_to_opt_in_hooks(self):
+        candidate = self.root / "candidate"
+        self.write_run(candidate, "1" * 40, "met", "A passing case.")
+        results = candidate / "results.json"
+        records = json.loads(results.read_text())
+        fixed = next(item for item in records if item["case"] == "partial-fixed")
+        fixed.update(expectation="missing-b", requirement_state="not_met",
+                     events=["work:a", "end-attempt:fixture-root"])
+        root = next(item for item in records if item["case"] == "partial-no-root")
+        root.update(expectation="no-root", requirement_state="not_met", exit_code=0, events=["work:a"])
+        self.write_json(results, records)
+        saved = results.read_bytes()
+
+        html = pages.generate_page(candidate, self.root / "public", self.run_url).read_text()
+        cards = ReportParser(html).cards
+        self.assertEqual(cards["partial-no-root"], "control")
+        self.assertEqual(cards["partial-no-root-reactor-hooks"], "met")
+        self.assertIn("<b>0</b> not met", html)
+        self.assertIn("<b>2</b> intentional controls", html)
+        legacy = html.split('<article id="case-partial-no-root"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('href="#case-partial-no-root-reactor-hooks"', legacy)
+        self.assertIn("before:all and after:all", legacy)
+        opted_in = html.split('<article id="case-partial-no-root-reactor-hooks"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('href="#case-partial-no-root"', opted_in)
+        self.assertEqual(results.read_bytes(), saved)
+        self.assertEqual(report.status_for({**root, "case": "partial-no-root-reactor-hooks"}), "known-gap")
+        self.assertEqual(report.status_for({**root, "exit_code": 1}), "known-gap")
+        self.assertEqual(report.status_for({**root, "events": ["start:fixture-root", "work:a"]}), "known-gap")
+
     def test_a_single_run_can_publish_but_an_incomplete_run_cannot(self):
         candidate = self.root / "candidate"
         self.write_run(candidate, "1" * 40, "met", "Direct collector executions: fixture-root 1, a 0, b 0.")

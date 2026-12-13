@@ -68,12 +68,12 @@ WHY = {
         "The ZIP contains only a's contribution."
     ),
     "partial-no-root": (
-        "When you build just one module, you may expect a root hook to start or finish the whole command. "
-        "This case checks what actually runs when Maven excludes the root POM."
+        "Both cases run with -pl a, which excludes the root and b. This control uses before:all and after:all "
+        "in the root POM. Maven builds a without running the root hooks or writing a root archive."
     ),
     "partial-no-root-reactor-hooks": (
-        "Keep the root excluded. Bind its goals to before:reactor and after:reactor. "
-        "Check that the root starts and finishes once and the archive contains only child a."
+        "Keep the same -pl a selection and the same goals. The only POM change is to bind the root goals "
+        "to before:reactor and after:reactor. The root starts and finishes once, and the archive contains only a."
     ),
     "nested-group": (
         "A repository can contain a group of modules that needs its own report. "
