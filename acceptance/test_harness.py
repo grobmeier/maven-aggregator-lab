@@ -397,6 +397,20 @@ class PublishedReportTests(TemporaryFixture):
         self.assertEqual((candidate / "results.json").read_bytes(), saved_results)
         self.assertFalse((candidate / "comparison.json").exists())
 
+    def test_review_comparison_identifies_its_own_revision_and_links_to_the_fork(self):
+        candidate = self.root / "candidate"
+        self.write_run(candidate, "1" * 40, "met", "A different candidate.")
+        html = pages.generate_page(candidate, self.root / "public", self.run_url).read_text()
+        comparison = html.split('id="spec-heading"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("b6ee641a4378de6fcb20f1b8d9a013777c5590d9", comparison)
+        self.assertIn("aggregator-goals.md#L98-L205", comparison)
+        self.assertIn("does not affect the case counts", comparison)
+        self.assertIn("Once, neither file", comparison)
+        self.assertIn("Once, both files", comparison)
+        self.assertIn("before:each and after:each", comparison)
+        for number in range(3, 11):
+            self.assertIn(f'href="https://github.com/grobmeier/maven/issues/{number}"', comparison)
+
     def test_public_report_counts_fixed_contributors_as_a_control(self):
         candidate = self.root / "candidate"
         self.write_run(candidate, "1" * 40, "not_met", "An open requirement.")

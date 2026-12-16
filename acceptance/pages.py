@@ -12,6 +12,7 @@ from reactor_diagram import render_reactor_overview
 from report import (STATUSES, case_explanation, comparison_links, load_json, outcome_reason,
                     render_progress, render_status_counts, report_document, safe_text, status_for)
 from scenarios import render_scenario_guide
+from specification import render_specification_comparison
 
 
 def completed_run(directory, case_names):
@@ -73,6 +74,7 @@ def generate_page(candidate, output, run_url, baseline=None):
 <p class="note">{"<br>".join(provenance)}</p>
 <p><a href="{run_url}">View the GitHub Actions run and download evidence</a></p>
 {render_scenario_guide(selected)}
+{render_specification_comparison()}
 {render_reactor_overview(selected)}
 {progress}
 <section class="summary" aria-label="Case status counts">{render_status_counts(counts)}</section>
